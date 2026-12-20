@@ -6,3 +6,7 @@ tools/cache/
 
 # Local preview settings for this computer.
 .claude/
+
+# Firebase's own working files.
+.firebase/
+firebase-debug.log
