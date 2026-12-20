@@ -93,7 +93,7 @@ class Game {
     this.mapStamp++;
     this.updatePopulation(0, true);
     this.toast('The radio says something is spreading, town to town. It will be here by afternoon.');
-    this.toast('Soldiers are setting up checkpoints in the streets. They keep ammo crates.');
+    this.toast('Police and soldiers are setting up checkpoints in the streets. They keep ammo crates.');
     this.toast('Get ready while it is quiet.');
   }
 
@@ -393,6 +393,9 @@ class Game {
     p.throwT = Math.max(0, p.throwT - dt);
     p.fireCd = Math.max(0, p.fireCd - dt);
     p.recoilT = Math.max(0, p.recoilT - dt);
+    p.bashT = Math.max(0, p.bashT - dt);
+    p.bashCd = Math.max(0, p.bashCd - dt);
+    p.takedownT = Math.max(0, p.takedownT - dt);
     if (p.pumpPending && p.fireCd < 0.5) {
       p.pumpPending = false;
       Sound.play('reload', 0.8); // rack the shotgun
@@ -499,6 +502,7 @@ class Game {
       if (gun) this.fire(gun);
       else this.attack();
     }
+    if (Input.hit('v')) this.bash();
     if (Input.hit('q')) this.throwItem();
     this.updateAction(dt);
   }
@@ -1091,10 +1095,15 @@ class Game {
 
   attack() {
     const p = this.player;
-    if (p.attackCd > 0 || p.dead) return;
+    if (p.attackCd > 0 || p.dead || p.bashT > 0) return;
+    const weapon = p.meleeInHand();
+    // Sneaking up behind one that has not seen you, knife in hand: a silent kill.
+    if (weapon === 'knife' && p.mode === 'sneak') {
+      const z = this.takedownTarget();
+      if (z) return this.takedown(z);
+    }
     p.attackCd = 0.45;
     if (p.action) this.cancelAction();
-    const weapon = p.meleeInHand();
     // Your role can make it hit harder (a mason's arms, a scout ranger's blade) or knock them down longer.
     const blade = weapon === 'machete' || weapon === 'knife';
     const heavy = weapon === 'axe' || weapon === 'pipe';
@@ -1118,8 +1127,85 @@ class Game {
     if (hits) Sound.play('hit', 1);
   }
 
+  // The nearest one in reach in front of you that has not seen you, with its back to you.
+  takedownTarget() {
+    const p = this.player;
+    let best = null;
+    let bd = TAKEDOWN.reach;
+    for (const z of this.zombies) {
+      if (z.dead || z.seesPlayer || z.grabbing) continue;
+      const dx = z.x - p.x;
+      const dy = z.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > bd) continue;
+      if (d > 0.55 && Math.abs(angleDiff(Math.atan2(dy, dx), p.angle)) > 1.1) continue;
+      if (Math.abs(angleDiff(Math.atan2(-dy, -dx), z.angle)) < TAKEDOWN.behind) continue;
+      best = z;
+      bd = d;
+    }
+    return best;
+  }
+
+  // A hand over its mouth and one stab: it goes down at once, and no other hears a thing.
+  takedown(z) {
+    const p = this.player;
+    if (p.action) this.cancelAction();
+    p.attackCd = TAKEDOWN.time;
+    p.takedownT = TAKEDOWN.time;
+    p.angle = Math.atan2(z.y - p.y, z.x - p.x);
+    z.hp = 0;
+    z.dead = true;
+    z.deadT = 0;
+    z.fallAngle = p.angle;
+    z.grabbing = false;
+    z.bashing = null;
+    this.stats.kills++;
+    Sound.play('hit', 0.35);
+    if (!this.silentTold) {
+      this.silentTold = true;
+      this.toast('Silent kill. None of them heard it.');
+    }
+  }
+
+  // What V does with what is in your hand: a long gun's stock, a pistol-whip, or a shove.
+  bashKind() {
+    const gun = this.player.gunInHand();
+    if (gun) return ITEMS[gun].long ? 'butt' : 'whip';
+    return 'shove';
+  }
+
+  // V: hit them back, up close, without a shot. Quicker than a swing; it stops a reload.
+  bash() {
+    const p = this.player;
+    if (p.dead || p.vehicle || p.bashCd > 0 || p.attackCd > 0) return;
+    const kind = this.bashKind();
+    const b = BASH[kind];
+    p.reload = null;
+    if (p.action) this.cancelAction();
+    p.bashKind = kind;
+    p.bashT = BASH.time;
+    p.bashCd = BASH.wait;
+    let hits = 0;
+    for (const z of this.zombies) {
+      if (z.dead) continue;
+      const dx = z.x - p.x;
+      const dy = z.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > BASH.reach) continue;
+      if (d > 0.55 && Math.abs(angleDiff(Math.atan2(dy, dx), p.angle)) > BASH.arc) continue;
+      hits++;
+      const ux = d > 1e-6 ? dx / d : Math.cos(p.angle);
+      const uy = d > 1e-6 ? dy / d : Math.sin(p.angle);
+      this.damageZombie(z, b.dmg, ux, uy, b.knock, b.stun);
+    }
+    this.noise.emit(p.x, p.y, b.noise, 'strike', { fromPlayer: true });
+    if (hits) Sound.play('hit', kind === 'shove' ? 0.6 : 0.9);
+  }
+
   damageZombie(z, dmg, ux, uy, push, stun) {
     z.hp -= dmg;
+    z.hitDir = Math.atan2(uy, ux); // which way it was hit, and how many times: the drawing staggers it
+    z.hitN = (z.hitN || 0) + 1;
     z.stunT = Math.max(z.stunT, stun);
     z.grabbing = false;
     z.bashing = null;
@@ -1137,7 +1223,7 @@ class Game {
   fire(id) {
     const p = this.player;
     const gun = ITEMS[id];
-    if (p.dead || p.fireCd > 0) return;
+    if (p.dead || p.fireCd > 0 || p.bashT > 0) return; // not in the middle of a bash
     if (p.reload) {
       if (gun.perShell && p.loaded[id] > 0) p.reload = null; // stop loading shells and shoot
       else return;
@@ -1192,7 +1278,8 @@ class Game {
       lx = tx;
       ly = ty;
       const t = map.get(tx, ty);
-      let stop = t === T.WALL || t === T.TREE || t === T.JUNGLE || t === T.VEHICLE || t === T.BARRIER;
+      // Barriers and sandbags are waist high: shots fly over them.
+      let stop = t === T.WALL || t === T.TREE || t === T.JUNGLE || t === T.VEHICLE;
       if (t === T.DOOR || t === T.WINDOW) {
         const o = map.opening(tx, ty);
         if (o.boards > 0 || (o.kind === 'door' && !o.open && !o.broken)) stop = true;

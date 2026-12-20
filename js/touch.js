@@ -6,6 +6,7 @@ const TOUCH_HELP = [
   ['Left thumb', 'Drag on the left half to move. Push all the way to run.'],
   ['Tap', 'Tap the street to turn that way and strike or shoot.'],
   ['ACT', 'Strike or shoot, aimed at the nearest one you can see · horn while driving'],
+  ['BASH', 'Hit with the stock or the pistol, or shove them back. Quiet, no shot.'],
   ['USE', 'Open · search · drive. Hold it to board up.'],
   ['BAG', 'Eat, drink, bandage, wear clothes, swap weapons'],
   ['MAP', 'The town map: home, the evacuation camp, checkpoints'],
@@ -16,6 +17,7 @@ const TOUCH_HELP = [
 // The buttons: [id, label, key or action, how it is pressed]
 const TOUCH_BUTTONS = [
   ['act', 'SHOVE', ' ', 'tap'],
+  ['bash', 'BASH', 'v', 'tap'],
   ['use', 'USE', 'e', 'hold'],
   ['throw', 'THROW', 'q', 'tap'],
   ['reload', 'RELOAD', 'r', 'tap'],
@@ -272,7 +274,7 @@ const Touch = {
     const reloadOn = playing && !p.vehicle && (game.resting || t.rest || (gun && p.loaded[gun] < ITEMS[gun].mag));
     const reload = game.resting ? 'GET UP' : restMode ? 'REST' : 'RELOAD';
     const throwOn = playing && !p.vehicle && p.inv.some(id => id && ITEMS[id].kind === 'throw');
-    const sig = [act, use, useSub, reloadOn, reload, throwOn, p.sneak, p.flashlight, !!p.vehicle, !!(t.use || t.board), Sound.muted, game.invOpen].join('|');
+    const sig = [act, use, useSub, reloadOn, reload, throwOn, p.sneak, p.flashlight, !!p.vehicle, !!(t.use || t.board), Sound.muted, game.invOpen, playing].join('|');
     if (sig === this.last) return;
     this.last = sig;
     const set = (id, label, sub) => {
@@ -287,6 +289,7 @@ const Touch = {
     set('reload', reload);
     this.btn.reload.classList.toggle('gone', !reloadOn);
     this.btn.throw.classList.toggle('gone', !throwOn);
+    this.btn.bash.classList.toggle('gone', !playing || !!p.vehicle);
     this.btn.sneak.classList.toggle('on', p.sneak);
     this.btn.sneak.classList.toggle('gone', !!p.vehicle);
     this.btn.light.classList.toggle('on', p.flashlight);

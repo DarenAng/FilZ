@@ -17,12 +17,23 @@ const SOLDIER = {
   riseAfter: 8,      // seconds before a fallen soldier gets back up
 };
 
+// Checkpoints sit across a straight stretch of a wide street: two rows of concrete barriers, each
+// with a gap at the other side (you zig-zag through), sandbag bunkers beside the street, a vehicle.
+// Police ones in the town centre, near the police station; army ones further out.
 const CHECKPOINT = {
-  count: 5,
-  soldiers: 3,
+  police: 3,
+  army: 5,
+  officers: 2,         // at a police checkpoint
+  soldiers: 3,         // at an army one
+  policeWithin: 240,   // police checkpoints this close to the police station, army ones beyond
   minFromHome: 110,
   minFromCamp: 120,
-  apart: 160,
+  apart: 130,
+  minWidth: 6,         // only streets this wide
+  straight: 10,        // metres of straight street each way from the middle
+  row: 3,              // the barrier rows, this far each way along the street
+  gap: 3,              // the opening in each row
+  layout: 2,           // saves from before this layout keep their checkpoint data out
   crateEvery: 60,
   spawnEvery: [7, 12],     // while you are near: more of the dead, drawn by the guns
   spawnFrom: [26, 38],
@@ -61,41 +72,180 @@ const Soldiers = {
     return s;
   },
 
-  // Checkpoints on the streets: a ring of sandbags, a few soldiers, an ammo crate.
+  // Police checkpoints first (near the police station), then army ones further out. Fewer good
+  // spots than wanted means fewer checkpoints.
   placeCheckpoints() {
     const m = this.map;
-    const S = m.w;
     const home = this.homeCenter;
     const camp = this.camp;
     this.checkpoints = [];
-    for (let i = 0; i < 8000 && this.checkpoints.length < CHECKPOINT.count; i++) {
-      const x = 40 + Math.floor(this.rng() * (S - 80));
-      const y = 40 + Math.floor(this.rng() * (S - 80));
-      if (m.get(x, y) !== T.ROAD) continue;
-      if (Math.hypot(x - home.x, y - home.y) < CHECKPOINT.minFromHome) continue;
-      if (camp && Math.hypot(x - camp.x, y - camp.y) < CHECKPOINT.minFromCamp) continue;
-      if (this.checkpoints.some(k => Math.hypot(k.x - x, k.y - y) < CHECKPOINT.apart)) continue;
-      // Room around it: mostly open ground.
-      let open = 0;
-      let total = 0;
-      for (let dy = -5; dy <= 5; dy++) {
-        for (let dx = -5; dx <= 5; dx++) {
-          if (dx * dx + dy * dy > 25) continue;
-          total++;
-          if (m.isOutdoorWalkable(x + dx, y + dy)) open++;
+    m.cpTiles = new Set();
+    const station = m.buildings.find(b => b.signText === 'POLICE');
+    const centre = station ? { x: station.cx, y: station.cy } : { x: m.w / 2, y: m.h / 2 };
+    const spots = this.checkpointSpots();
+    const free = c =>
+      Math.hypot(c.x - home.x, c.y - home.y) >= CHECKPOINT.minFromHome &&
+      !(camp && Math.hypot(c.x - camp.x, c.y - camp.y) < CHECKPOINT.minFromCamp) &&
+      !this.checkpoints.some(k => Math.hypot(k.x - c.x, k.y - c.y) < CHECKPOINT.apart);
+    for (const kind of ['police', 'army']) {
+      let placed = 0;
+      for (const c of spots) {
+        if (placed >= CHECKPOINT[kind]) break;
+        const inCentre = Math.hypot(c.x - centre.x, c.y - centre.y) <= CHECKPOINT.policeWithin;
+        if (inCentre !== (kind === 'police') || !free(c)) continue;
+        if (this.buildCheckpoint(c, kind)) placed++;
+      }
+    }
+  },
+
+  // Every straight stretch of a wide paved street, every 4 m, far enough from its corners, in a
+  // shuffled order (the run's seed decides).
+  checkpointSpots() {
+    const m = this.map;
+    const out = [];
+    m.roads.forEach((r, ri) => {
+      if (r.surface !== 1 || r.width < CHECKPOINT.minWidth) return;
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const [ax, ay] = r.pts[i];
+        const [bx, by] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, by - ay);
+        const angle = Math.atan2(by - ay, bx - ax);
+        for (let t = CHECKPOINT.straight; t <= L - CHECKPOINT.straight; t += 4) {
+          out.push({ x: ax + ((bx - ax) * t) / L, y: ay + ((by - ay) * t) / L, angle, hw: r.width / 2, road: ri });
         }
       }
-      if (open / total < 0.7) continue;
-      const cp = { x: x + 0.5, y: y + 0.5, angle: this.rng() * Math.PI * 2, spawnT: 4, walls: [] };
-      cp.crate = { x: cp.x, y: cp.y, angle: cp.angle, t: 0, every: CHECKPOINT.crateEvery, rounds: 6, shells: 3 };
-      cp.place = this.campPlace(cp);
-      for (let k = 0; k < CHECKPOINT.soldiers; k++) {
-        const a = cp.angle + (k / CHECKPOINT.soldiers) * Math.PI * 2;
-        this.addSoldier(cp.x + Math.cos(a) * 3, cp.y + Math.sin(a) * 3, a, cp);
-        cp.walls.push(a);
-      }
-      this.checkpoints.push(cp);
+    });
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
     }
+    return out;
+  },
+
+  // Builds a checkpoint at spot c, or returns null (and changes nothing) if it does not fit.
+  buildCheckpoint(c, kind) {
+    const m = this.map;
+    const ux = Math.cos(c.angle);
+    const uy = Math.sin(c.angle);
+    const hw = c.hw;
+    const at = (f, s) => ({ x: c.x + ux * f - uy * s, y: c.y + uy * f + ux * s });
+    const keyAt = (f, s) => {
+      const q = at(f, s);
+      const x = Math.floor(q.x);
+      const y = Math.floor(q.y);
+      return m.inside(x, y) ? m.idx(x, y) : -1;
+    };
+    const open = k => k >= 0 && GROUND.has(m.tiles[k]) && m.bld[k] < 0;
+    // The tiles under a straight piece from (f0, s0) to (f1, s1), a little over half a metre thick.
+    const tilesOf = (f0, s0, f1, s1) => {
+      const out = new Set();
+      const n = Math.max(1, Math.ceil(Math.hypot(f1 - f0, s1 - s0) / 0.1));
+      for (let i = 0; i <= n; i++) {
+        const f = f0 + ((f1 - f0) * i) / n;
+        const s = s0 + ((s1 - s0) * i) / n;
+        for (const [df, ds] of [[0, 0], [-0.25, 0], [0.25, 0]]) out.add(keyAt(f + (f1 === f0 ? df : 0), s + (f1 === f0 ? 0 : ds)));
+      }
+      return out;
+    };
+
+    // No other street joining here: the edges beside it are not another street's.
+    for (let f = -CHECKPOINT.row - 3; f <= CHECKPOINT.row + 3; f++) {
+      for (const s of [-hw - 0.75, hw + 0.75]) {
+        const k = keyAt(f, s);
+        if (k < 0 || (m.tiles[k] === T.ROAD && m.roadAt[k] >= 0 && m.roadAt[k] !== c.road)) return null;
+      }
+    }
+
+    const pieces = [];
+    const solid = new Set();
+    // keep: tiles that must stay open (a row's gap), whatever the rounding to tiles does.
+    const add = (pkind, f0, s0, f1, s1, need, keep) => {
+      const ts = tilesOf(f0, s0, f1, s1);
+      if (keep) for (const k of keep) ts.delete(k);
+      for (const k of ts) {
+        if (!open(k)) {
+          if (need) return false;
+          ts.delete(k);
+        }
+      }
+      for (const k of ts) solid.add(k);
+      const a = at(f0, s0);
+      const b = at(f1, s1);
+      pieces.push({ kind: pkind, x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+      return true;
+    };
+    // Two rows of barriers across the street, the gap at opposite sides. Each closed end goes a
+    // metre onto the open ground beside the street when there is some.
+    const R = CHECKPOINT.row;
+    const G = CHECKPOINT.gap;
+    if (!add('barrier', -R, -hw, -R, hw - G, true, tilesOf(-R, hw - G + 0.6, -R, hw))) return null;
+    if (!add('barrier', R, -hw + G, R, hw, true, tilesOf(R, -hw, R, -hw + G - 0.6))) return null;
+    if ([...tilesOf(-R, -hw - 1, -R, -hw - 0.3)].every(open)) add('barrier', -R, -hw - 1, -R, -hw - 0.3, true);
+    if ([...tilesOf(R, hw + 0.3, R, hw + 1)].every(open)) add('barrier', R, hw + 0.3, R, hw + 1, true);
+
+    // The vehicle at the curb beyond a row, on the side away from that row's gap.
+    const vkind = kind === 'police' ? 'police' : 'truck';
+    const def = VEHICLE_TYPES[vkind];
+    let v = null;
+    for (const side of [1, -1]) {
+      const q = at(side * (R + 1.2 + def.len / 2), side * (hw - def.wid / 2 - 0.4));
+      const tryV = { kind: vkind, cx: q.x, cy: q.y, angle: c.angle + (side > 0 ? 0 : Math.PI) };
+      const under = vehicleTiles(tryV).map(([x, y]) => (m.inside(x, y) ? m.idx(x, y) : -1));
+      if (under.every(k => open(k) && !solid.has(k))) {
+        v = tryV;
+        break;
+      }
+    }
+    if (!v) return null;
+
+    // Sandbag bunkers beside the street, open towards it: only where all of one fits on open ground
+    // (a shallower one where the sidewalk is narrow). Its walls may meet a barrier row's end.
+    const bunkers = {};
+    for (const side of [1, -1]) {
+      for (const [din, dout] of [[0.9, 2.2], [0.7, 1.7]]) {
+        const inner = side * (hw + din);
+        const outer = side * (hw + dout);
+        const walls = [[-1.8, outer, 1.8, outer], [-1.8, inner, -1.8, outer], [1.8, inner, 1.8, outer]];
+        const ts = walls.flatMap(([f0, s0, f1, s1]) => [...tilesOf(f0, s0, f1, s1)]);
+        const room = [...tilesOf(-1.2, (inner + outer) / 2, 1.2, (inner + outer) / 2)];
+        if (!ts.every(k => open(k)) || !room.every(k => open(k) && !solid.has(k))) continue;
+        for (const [f0, s0, f1, s1] of walls) add('sandbag', f0, s0, f1, s1, true);
+        bunkers[side] = side * (hw + (din + dout) / 2);
+        break;
+      }
+    }
+
+    // It fits: make it so.
+    const cp = { kind, x: c.x, y: c.y, angle: c.angle, hw, pieces, tiles: [...solid].sort((a, b) => a - b), spawnT: 4 };
+    for (const k of cp.tiles) {
+      m.under[k] = m.tiles[k];
+      m.tiles[k] = T.BARRIER;
+      m.cpTiles.add(k);
+    }
+    const police = kind === 'police';
+    v = Object.assign(v, {
+      id: m.vehicles.length, color: police ? '#eef0ee' : '#4f5b3c', accent: police ? '#1f4fa8' : '#3b4530',
+      speed: 0, steer: 0, running: false, braking: false, noiseT: 0, hp: def.hp,
+      fuel: 0.35 + this.rng() * 0.35, tiles: null, checkpoint: true,
+    });
+    m.vehicles.push(v);
+    parkVehicle(m, v);
+    cp.vehicle = v;
+    cp.crate = police
+      ? { x: c.x, y: c.y, angle: c.angle, t: 0, every: CHECKPOINT.crateEvery, rounds: 8, shells: 0 }
+      : { x: c.x, y: c.y, angle: c.angle, t: 0, every: CHECKPOINT.crateEvery, rounds: 6, shells: 3 };
+    cp.place = this.campPlace(cp);
+    // Who stands where: in the bunkers (or at the curb without one), and by the crate.
+    const post = side => (bunkers[side] ? at(0, bunkers[side]) : at(0, side * (hw - 1.2)));
+    const posts = police
+      ? [[post(-1), c.angle + Math.PI], [at(1.6, 0.6), c.angle]]
+      : [[post(1), c.angle], [post(-1), c.angle + Math.PI], [at(1.6, 0), c.angle]];
+    for (const [q, a] of posts) {
+      const s = this.addSoldier(q.x, q.y, a, cp);
+      if (s) s.police = police;
+    }
+    this.checkpoints.push(cp);
+    return cp;
   },
 
   // Every crate you can take ammo from right now.
@@ -115,9 +265,9 @@ const Soldiers = {
         if (!s.risen && s.deadT > SOLDIER.riseAfter && Math.hypot(s.x - p.x, s.y - p.y) < 70) {
           const z = this.spawnZombie({ x: s.x, y: s.y }, this.isNight());
           if (z) {
-            z.uniform = true;
+            z.uniform = s.police ? 'police' : true;
             s.risen = true;
-            if (Math.hypot(s.x - p.x, s.y - p.y) < 25) this.toast('The fallen soldier is getting back up.');
+            if (Math.hypot(s.x - p.x, s.y - p.y) < 25) this.toast(`The fallen ${s.police ? 'officer' : 'soldier'} is getting back up.`);
           }
         }
         continue;
@@ -163,7 +313,7 @@ const Soldiers = {
         const gy = s.post.y + Math.sin(a) * r;
         // Inside the sandbags, or inside the camp's fence.
         const home = s.group;
-        const keep = home === this.camp ? CAMP.radius - 1.5 : 3.6;
+        const keep = home === this.camp ? CAMP.radius - 1.5 : Math.max(3.6, home.hw + 1);
         const inside = Math.hypot(gx - home.x, gy - home.y) < keep;
         s.goal = inside && map.isOutdoorWalkable(Math.floor(gx), Math.floor(gy)) ? { x: gx, y: gy } : null;
       }
@@ -244,9 +394,11 @@ const Soldiers = {
     s.deadT = 0;
     s.hp = 0;
     s.fallAngle = s.angle + Math.PI;
-    this.putDown('shells', { n: 2 + Math.floor(this.rng() * 3) }, s); // what was in his pockets
+    // What was in their pockets.
+    if (s.police) this.putDown('rounds', { n: 4 + Math.floor(this.rng() * 5) }, s);
+    else this.putDown('shells', { n: 2 + Math.floor(this.rng() * 3) }, s);
     const p = this.player;
-    if (Math.hypot(s.x - p.x, s.y - p.y) < 30) this.toast('A soldier went down.');
+    if (Math.hypot(s.x - p.x, s.y - p.y) < 30) this.toast(s.police ? 'A police officer went down.' : 'A soldier went down.');
   },
 
   // Guns draw the dead: while you are near a manned checkpoint, more of them keep coming.

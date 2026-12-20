@@ -1,8 +1,8 @@
 'use strict';
-// The trailer on the start screen: short scenes played with the real game beside the start panel
-// (your character, the dead, soldiers, a car, the helicopter), with a line of text for each, then
-// round again. It plays in the town that is already loaded and changes it freely: pressing Start
-// builds a fresh one.
+// The trailer on the start screen: the game's highlights, short scenes played with the real game
+// beside the start panel (the dead, gunfire, a night siege, a car, the helicopter), with a line of
+// text for each, then round again. The quiet start of the story is the intro's (js/intro.js). It
+// plays in the town that is already loaded and changes it freely: a new run builds a fresh one.
 
 const Trailer = {
   on: false,
@@ -14,9 +14,7 @@ const Trailer = {
 
   // The scenes, in order. Each sets the stage once (setup) and moves things along (step).
   shots: [
-    { len: 7, clock: 6 * 60 + 40, day: 1, kicker: 'Day 1 · 06:40', line: 'A quiet morning.', setup: 'morning' },
-    { len: 6.5, clock: 11 * 60, day: 1, kicker: 'Day 1 · 11:00', line: 'Soldiers set up checkpoints.', sub: 'They keep ammo crates.', setup: 'checkpoint' },
-    { len: 7.5, clock: 14 * 60 + 20, day: 1, kicker: 'Day 1 · 2:20 pm', line: 'Then it reaches town.', setup: 'horde' },
+    { len: 7.5, clock: 14 * 60 + 20, day: 1, kicker: 'Day 1 · 2:20 pm', line: 'The dead reach town.', setup: 'horde' },
     { len: 7.5, clock: 16 * 60 + 40, day: 1, kicker: 'Day 1 · 4:40 pm', line: 'Gunfire draws more of them.', setup: 'fight' },
     { len: 8, clock: 22 * 60, day: 1, kicker: 'Day 1 · 10:00 pm', line: 'They see you. They hear you.', sub: 'Board up. Keep the light low.', setup: 'night' },
     { len: 7, clock: 19 * 60 + 10, day: 2, kicker: 'Day 2 · 7:10 pm', line: 'Find a way across town.', setup: 'drive' },
@@ -293,26 +291,6 @@ const Trailer = {
   },
 
   setups: {
-    morning(g) {
-      const p = g.player;
-      const d = g.home.doors[0];
-      p.x = g.homeDoorFront.x;
-      p.y = g.homeDoorFront.y;
-      this.dir = { x: d.nx || 0, y: d.ny || 1 };
-      p.angle = Math.atan2(this.dir.y, this.dir.x);
-      this.goal = { x: p.x + this.dir.x * 9, y: p.y + this.dir.y * 9 };
-      this.look((g.home.cx + p.x) / 2, (g.home.cy + p.y) / 2, 1.0, true);
-    },
-    checkpoint(g) {
-      const cp = this.spots.cp;
-      if (!cp) return false;
-      const p = g.player;
-      p.x = cp.x + Math.cos(cp.angle + 1) * 6;
-      p.y = cp.y + Math.sin(cp.angle + 1) * 6;
-      if (!g.map.isOutdoorWalkable(Math.floor(p.x), Math.floor(p.y))) { p.x = cp.x; p.y = cp.y + 1; }
-      this.goal = { x: cp.x + 1.5, y: cp.y + 1.5 };
-      this.look(cp.x, cp.y, 1.25, true);
-    },
     horde(g) {
       const r = this.spots.road;
       if (!r) return false;
@@ -433,17 +411,6 @@ const Trailer = {
   },
 
   steps: {
-    morning(g, dt, k) {
-      const p = g.player;
-      this.walk(p, this.goal.x, this.goal.y, 1.3, dt);
-      this.look((g.home.cx + p.x) / 2, (g.home.cy + p.y) / 2, 1.0 - k * 0.12);
-    },
-    checkpoint(g, dt, k) {
-      const p = g.player;
-      this.walk(p, this.goal.x, this.goal.y, 1.2, dt);
-      const cp = this.spots.cp;
-      this.look(cp.x, cp.y, 1.25 - k * 0.1);
-    },
     horde(g, dt, k) {
       const p = g.player;
       // Backing away up the street, still facing them.

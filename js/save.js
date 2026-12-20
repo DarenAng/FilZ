@@ -50,9 +50,10 @@ const RunSave = {
         supplies: c.supplies.map(s => s.items.slice()),
         fireT: c.fireT, warned: c.warned,
       },
+      layout: CHECKPOINT.layout,
       checkpoints: game.checkpoints.map(cp => [cp.spawnT, cp.crate.t, cp.crate.rounds, cp.crate.shells]),
       soldiers: game.soldiers.map(s => [s.x, s.y, s.angle, s.hp, s.dead, s.deadT, s.fallAngle, s.risen]),
-      zombies: game.zombies.filter(z => !z.dead).map(z => [z.x, z.y, z.hp, !!z.night, !!z.uniform, !!z.wave]),
+      zombies: game.zombies.filter(z => !z.dead).map(z => [z.x, z.y, z.hp, !!z.night, z.uniform || false, !!z.wave]),
     };
   },
 
@@ -95,21 +96,28 @@ const RunSave = {
     sc.supplies.forEach((items, i) => { if (c.supplies[i]) c.supplies[i].items = items.slice(); });
     c.fireT = sc.fireT;
     c.warned = sc.warned;
-    data.checkpoints.forEach(([spawnT, t, rounds, shells], i) => {
-      const cp = game.checkpoints[i];
-      if (!cp) return;
-      cp.spawnT = spawnT;
-      Object.assign(cp.crate, { t, rounds, shells });
-    });
+    // A save from before the checkpoints' layout changed keeps only the camp's soldiers: the
+    // checkpoints are new, and so are the people at them.
+    const sameLayout = data.layout === CHECKPOINT.layout;
+    if (sameLayout) {
+      data.checkpoints.forEach(([spawnT, t, rounds, shells], i) => {
+        const cp = game.checkpoints[i];
+        if (!cp) return;
+        cp.spawnT = spawnT;
+        Object.assign(cp.crate, { t, rounds, shells });
+      });
+    }
     data.soldiers.forEach(([x, y, angle, hp, dead, deadT, fallAngle, risen], i) => {
       const s = game.soldiers[i];
-      if (s) Object.assign(s, { x, y, angle, hp, dead, deadT, fallAngle, risen, goal: null, moving: false });
+      if (s && (sameLayout || s.group === game.camp)) {
+        Object.assign(s, { x, y, angle, hp, dead, deadT, fallAngle, risen, goal: null, moving: false });
+      }
     });
     // The dead come back where they were, wandering (not each one's exact chase).
     game.zombies = data.zombies.map(([x, y, hp, night, uniform, wave]) => {
       const z = new Zombie(x, y, game.rng, night);
       z.hp = hp;
-      if (uniform) z.uniform = true;
+      if (uniform) z.uniform = uniform; // true: army, 'police': police blue
       if (wave) z.wave = true;
       return z;
     });

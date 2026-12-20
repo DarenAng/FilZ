@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "filz",
     "public": ".",
     "ignore": [
       "firebase.json",

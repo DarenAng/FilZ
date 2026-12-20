@@ -112,17 +112,11 @@ function dieHtml(n, cls = '') {
   return `<div class="die${cls}" aria-label="${n}">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<i${on.includes(i) ? ' class="pip"' : ''}></i>`).join('')}</div>`;
 }
 
-// The start screen's role choice: police and military (a die roll), or an everyday job. Folded
-// into one line until you ask to change it.
+// The role screen's choice: police and military (a die roll), or an everyday job, with what the
+// one you picked starts with and what it changes.
 function roleHtml() {
   const pick = RoleChoice.get();
   const r = ROLES[pick];
-  if (!UI.rolesOpen) {
-    return `<div class="role-pick role-folded">
-      <p class="role-line"><span class="role-label">Role</span> <b>${r.name}</b>${r.force ? ' <i class="die-mark" aria-label="die roll"></i>' : ''}</p>
-      <button class="chip" data-action="toggleRoles">Change</button>
-    </div>`;
-  }
   const chip = id => `<button class="chip role-chip${id === pick ? ' on' : ''}" data-action="pickRole" data-arg="${id}">${ROLES[id].name}${ROLES[id].force ? '<i class="die-mark" aria-label="die roll"></i>' : ''}</button>`;
   const ids = Object.keys(ROLES);
   return `<div class="role-pick">
@@ -135,7 +129,6 @@ function roleHtml() {
       <p class="role-kit">Starts with: ${roleKitText(pick)}.</p>
       <ul>${r.perks.map(t => `<li>${t}</li>`).join('')}</ul>
     </div>
-    <button class="chip role-done" data-action="toggleRoles">Done</button>
   </div>`;
 }
 
@@ -153,7 +146,7 @@ function startView() {
   return 'main';
 }
 
-// Offline or signed in, at the top of the usual start screen.
+// Single player (offline) or signed in, at the top of the usual start screen.
 function accountLineHtml() {
   if (Account.connecting) return '<p class="account-line">Signing you in…</p>';
   if (Account.mode === 'cloud' && Account.user) {
@@ -162,12 +155,26 @@ function accountLineHtml() {
     return `<p class="account-line">Signed in as <b>${who}</b> · <button class="link-btn" data-action="signOut">Sign out</button>${err}</p>`;
   }
   const err = Account.error ? `<span class="account-err">${Account.error}</span>` : '';
-  return `<p class="account-line">Offline · <button class="link-btn" data-action="openSignIn">Sign in</button>${err}</p>`;
+  return `<p class="account-line">Single player · <button class="link-btn" data-action="openSignIn">Sign in</button>${err}</p>`;
+}
+
+// A switch of two or more labelled buttons: [value, label] pairs; the one in use is lit.
+function segHtml(action, opts, now, label) {
+  return `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) =>
+    `<button class="seg-btn${v === now ? ' on' : ''}" data-action="${action}" data-arg="${v}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>`;
+}
+function textSizeHtml() {
+  return segHtml('setText', [['normal', 'Normal'], ['large', 'Large']], Settings.text, 'Text size');
+}
+
+// How you are: a sign and a word (see js/status.js).
+function stateHtml(st) {
+  return `${STATUS_ICONS[st.icon]}<span>${st.word}</span>`;
 }
 
 function chooseHtml() {
   return `<div class="account-choose">
-    <button class="btn" data-action="chooseOffline">Play offline</button>
+    <button class="btn" data-action="chooseOffline">Single player</button>
     <button class="btn ghost" data-action="openSignIn">Sign in</button>
     <p class="account-note">Signing in keeps your game on your account.</p>
   </div>`;
@@ -221,13 +228,14 @@ function modeRowHtml() {
   </div>`;
 }
 
-// The start card's buttons: Continue and New game with a saved run (New game asks first), else Start.
+// The start card's buttons: Continue and New game with a saved run (New game asks first), else
+// Next (on to the role screen).
 function startButtons() {
   if (Account.connecting) return '<button class="btn" disabled>Signing you in…</button>';
   const run = Account.runInfo;
   const err = UI.startError ? `<p class="start-error">${UI.startError}</p>` : '';
   if (!run) {
-    return err + '<button class="btn" data-action="start"><span class="key-only">Press Enter to start</span><span class="touch-only">Start</span></button>';
+    return err + '<button class="btn" data-action="start">Next<span class="key-only"> (Enter)</span></button>';
   }
   if (UI.newAsk) {
     return err + `<p class="quit-ask">Start a new game? Your saved run (${run.label}) will be lost.</p>
@@ -244,7 +252,7 @@ const UI = {
     this.el = {
       hud: $('hud'), day: $('clock-day'), time: $('clock-time'), phase: $('clock-phase'), marker: $('timebar-marker'),
       needsStatus: $('needs-status'), hunger: $('bar-hunger'), thirst: $('bar-thirst'),
-      hp: $('bar-hp'), mode: $('mode'), inv: $('inventory'), itemInfo: $('item-info'), place: $('clock-place'),
+      hp: $('bar-hp'), hpNum: $('hp-num'), hpState: $('hp-state'), vitals: $('vitals'), needs: $('needs'), mode: $('mode'), inv: $('inventory'), itemInfo: $('item-info'), place: $('clock-place'),
       dash: $('dash'), dashName: $('dash-name'), dashSpeed: $('dash-speed'), dashFuel: $('dash-fuel'), dashBody: $('dash-body'),
       prompt: $('prompt'), progress: $('progress'), progressFill: $('progress-fill'), progressLabel: $('progress-label'),
       toasts: $('toasts'), overlay: $('overlay'), youName: $('you-name'),
@@ -255,7 +263,7 @@ const UI = {
     for (let i = 0; i < 3; i++) {
       const d = document.createElement('div');
       d.className = 'slot hand';
-      d.innerHTML = `<span class="key">${i + 1}<em>${HAND_SLOTS[i].toUpperCase()}</em></span><span class="count"></span><span class="name"></span><i class="swatch"></i>`;
+      d.innerHTML = `<span class="key">${i + 1}<em>${HAND_SLOTS[i].toUpperCase()}</em></span><span class="count"></span><img class="ico" alt=""><span class="name"></span><i class="swatch"></i>`;
       d.addEventListener('pointerdown', e => {
         e.preventDefault();
         Input.tap(String(i + 1));
@@ -459,11 +467,16 @@ const UI = {
 
   showOverlay(kind, game) {
     const o = this.el.overlay;
+    // Slides in when it first shows, not each time it is redrawn (a setting changed, say).
+    const fresh = this.overlayKind !== kind || o.classList.contains('hidden') || !o.firstElementChild;
+    this.overlayKind = kind;
+    o.classList.toggle('enter', fresh);
     o.innerHTML = this[kind + 'Card'](game);
     o.classList.remove('hidden');
     o.classList.toggle('pick', kind === 'pick' || kind === 'map');
     o.classList.toggle('side', kind === 'start'); // the start screen: a panel on the left, the town beside it
-    this.el.hud.classList.toggle('hidden', kind === 'start' || kind === 'pick' || kind === 'look' || kind === 'map' || kind === 'roll');
+    o.classList.toggle('intro', kind === 'intro'); // the intro: the town itself, words at the bottom
+    this.el.hud.classList.toggle('hidden', ['start', 'pick', 'look', 'map', 'roll', 'role', 'intro'].includes(kind));
     if (kind === 'start') {
       const ask = startView() === 'signin'
         ? document.getElementById(this.accountEmail ? 'acct-pass' : 'acct-email')
@@ -516,7 +529,7 @@ const UI = {
         <div class="look-fields">
           <div class="look-row"><span class="look-label">Username</span>
             <input id="look-name" class="look-name" maxlength="${NAME_MAX}" placeholder="Username" value="${d.name}" autocomplete="off" spellcheck="false"></div>
-          <div class="look-tabs">${tabBtn('body', 'Body')}${tabBtn('clothes', 'Clothes')}${tabBtn('face', 'Face')}${tabBtn('shape', 'Shape')}${tabBtn('details', 'Details')}<span class="key-only look-tab-key">Tab</span></div>
+          <div class="look-tabs">${tabBtn('body', 'Body')}${tabBtn('clothes', 'Clothes')}${tabBtn('face', 'Face')}${tabBtn('shape', 'Shape')}${tabBtn('details', 'Details')}</div>
           ${rows}
           ${slides}
         </div>
@@ -576,15 +589,16 @@ const UI = {
     const body = view === 'migrate' ? migrateHtml()
       : view === 'signin' ? signInHtml()
       : view === 'choose' ? chooseHtml()
-      : `${accountLineHtml()}
+      : `${modeRowHtml()}
+      ${accountLineHtml()}
       ${meRowHtml(true)}
-      ${named ? roleHtml() + modeRowHtml() : ''}
       ${named ? startButtons() : '<button class="btn" disabled>Enter a username first</button>'}
       ${game.best ? `<p class="best">Best so far: Day ${game.best}</p>` : ''}`;
     return `<div class="card start-card">
       <h1 class="logo">FilZ</h1>
       <h2 class="lead">They see you.<br>They hear you.</h2>
       ${body}
+      <div class="start-text"><span>Text size</span>${textSizeHtml()}</div>
     </div>`;
   },
 
@@ -600,7 +614,29 @@ const UI = {
     });
   },
 
-  // After Start: the die for a police or military role, and the role you got, with its kit and perks.
+  // After the start screen: who you were before it started. Next makes the run.
+  roleCard() {
+    return `<div class="card role-card">
+      <p class="kicker">Before it started</p>
+      <h2 class="lead">Choose your role</h2>
+      ${roleHtml()}
+      <div class="pause-buttons role-buttons">
+        <button class="btn ghost" data-action="back">Back<span class="key-only"> (Esc)</span></button>
+        <button class="btn" data-action="beginRun">Next<span class="key-only"> (Enter)</span></button>
+      </div>
+    </div>`;
+  },
+
+  // The intro over your new town: the words are filled in and swapped by Intro (js/intro.js).
+  introCard() {
+    return `<div class="intro-view">
+      <div class="tr-cap" id="intro-cap"><p class="tr-kicker"></p><h2 class="tr-line"></h2><p class="tr-sub"></p></div>
+      <div class="tr-bar"><i></i></div>
+      <button class="btn ghost intro-skip" data-action="skipIntro">Skip<span class="key-only"> (Enter)</span></button>
+    </div>`;
+  },
+
+  // After the role screen: the die for a police or military role, and the role you got, with its kit and perks.
   rollCard(game) {
     const r = game.roleRoll || { wanted: game.player.role, got: game.player.role, face: 0 };
     const role = ROLES[r.got];
@@ -619,7 +655,7 @@ const UI = {
         ${said}
         <p class="role-kit">Starts with: ${roleKitText(r.got)}.</p>
         <ul class="roll-perks">${role.perks.map(t => `<li>${t}</li>`).join('')}</ul>
-        <button class="btn" data-action="rollDone">See the map<span class="key-only"> (Enter)</span></button>
+        <button class="btn" data-action="rollDone">Next<span class="key-only"> (Enter)</span></button>
       </div>
     </div>`;
   },
@@ -849,6 +885,8 @@ const UI = {
         <div class="set-row"><span>Sound<small><span class="key-only">${Keys.label('m')} turns it on or off</span><span class="touch-only">Also the SOUND button</span></small></span>${toggle('toggleSound', !Sound.muted)}</div>
         <div class="set-row"><span>Zoom<small><span class="key-only">The mouse wheel too</span><span class="touch-only">The − and + buttons too</span></small></span><div class="look-range-wrap"><span>Far</span><input type="range" class="look-range" data-setting="zoom" min="0" max="100" value="${clamp(z, 0, 100)}"><span>Close</span></div></div>
         <div class="set-row"><span>Screen shake<small>When a gun goes off, or you crash</small></span>${toggle('toggleShake', Settings.shake)}</div>
+        <div class="set-row"><span>Text size<small>Follows your browser's text size too</small></span>${textSizeHtml()}</div>
+        <div class="set-row"><span>HUD<small>Minimal: just the next step; no place name or item line</small></span>${segHtml('setHud', [['full', 'Full'], ['minimal', 'Minimal']], Settings.hud, 'HUD')}</div>
         ${document.fullscreenEnabled ? `<div class="set-row"><span>Full screen</span>${toggle('toggleFull', !!document.fullscreenElement)}</div>` : ''}
       </div>`;
     } else if (Input.touch) {
@@ -913,7 +951,7 @@ const UI = {
     const first = !game.mapSeen;
     const text = first
       ? `<p>You start at home${street ? `, on ${street}` : ''}. The evacuation camp is ${where}.</p>
-         <p>${game.outbreak ? 'Get there.' : 'It all starts at 2 pm. Get ready first, then get there. The soldiers at the checkpoints keep ammo.'}</p>`
+         <p>${game.outbreak ? 'Get there.' : 'It all starts at 2 pm. Get ready first, then get there. The police and soldiers at the checkpoints keep ammo.'}</p>`
       : `<p>The evacuation camp is ${where}.</p>`;
     return `<div class="picker map-view">
       <canvas id="pick-canvas"></canvas>
@@ -923,7 +961,8 @@ const UI = {
         <div class="pick-legend">
           <span><i style="background:#f0c46a"></i>Home</span>
           <span><i style="background:#6fcf7f"></i>Evacuation camp</span>
-          <span><i class="sq" style="background:#9aa86a"></i>Checkpoint</span>
+          <span><i class="dia" style="background:#5b8de0"></i>Police checkpoint</span>
+          <span><i class="sq" style="background:#9aa86a"></i>Army checkpoint</span>
           ${first ? '' : '<span><i style="background:#5bb8ff"></i>You</span>'}
           ${PICK_MARKS.map(k => `<span><i style="background:${k.color}"></i>${k.label}</span>`).join('')}
         </div>
@@ -953,8 +992,9 @@ const UI = {
     let html;
     let arrow = null;
     if (!game.outbreak) {
-      html = '<div class="panel-title"><span>GUIDE</span></div>' +
-        game.readiness().map(([what, ok]) => `<div class="check${ok ? ' ok' : ''}"><i></i>${what}</div>`).join('');
+      const ready = game.readiness();
+      html = `<div class="panel-title"><span>GUIDE</span><span class="goal-time">${ready.filter(r => r[1]).length} of ${ready.length} done</span></div>` +
+        ready.map(([what, ok]) => `<div class="check${ok ? ' ok' : ''}"><i></i>${what}</div>`).join('');
     } else if (game.camp.hold && game.camp.hold.phase !== 'hold') {
       // At the camp: the radio first, then the flare.
       const c = game.camp;
@@ -1017,16 +1057,29 @@ const UI = {
     this.put('place', v => { el.place.textContent = v; }, place);
     this.put('marker', v => { el.marker.style.left = v + '%'; }, pos.toFixed(1));
 
-    // your hunger and thirst
-    const needs = [];
-    if (p.hunger >= NEEDS.warn) needs.push(p.hunger >= 100 ? 'Starving' : 'Hungry');
-    if (p.thirst >= NEEDS.warn) needs.push(p.thirst >= 100 ? 'Parched' : 'Thirsty');
-    this.put('needsStatus', v => { el.needsStatus.textContent = v; }, needs.length ? needs.join(' · ') : 'Fine');
+    // your hunger and thirst: a word and a sign as well as the colour
+    const need = needsState(p.hunger, p.thirst);
+    this.put('needsStatus', () => {
+      el.needsStatus.innerHTML = stateHtml(need);
+      el.needsStatus.dataset.level = need.level;
+      el.needs.dataset.level = need.level;
+    }, need.word);
     this.put('hunger', v => { el.hunger.style.width = v + '%'; }, Math.round(p.hunger));
     this.put('thirst', v => { el.thirst.style.width = v + '%'; }, Math.round(p.thirst));
 
-    // you
-    this.put('hp', v => { el.hp.style.width = v + '%'; }, Math.round((p.hp / (p.maxHp || PLAYER_CFG.maxHp)) * 100));
+    // you: your health as a bar, a number and a word
+    const hpPct = clamp(Math.round((p.hp / (p.maxHp || PLAYER_CFG.maxHp)) * 100), 0, 100);
+    this.put('hp', v => {
+      el.hp.style.width = v + '%';
+      el.hpNum.textContent = v;
+      el.hp.parentNode.setAttribute('aria-valuenow', v);
+    }, hpPct);
+    const hs = healthState(hpPct);
+    this.put('hpState', () => {
+      el.hpState.innerHTML = stateHtml(hs);
+      el.hpState.dataset.level = hs.level;
+      el.vitals.dataset.level = hs.level;
+    }, hs.word);
     const modeKey = game.resting ? 'rest' : p.aiming && !p.vehicle ? 'aim' : p.mode;
     const modeText = { rest: 'RESTING', aim: 'AIMING' }[modeKey] || p.mode.toUpperCase();
     this.put('mode', v => { el.mode.textContent = v; el.mode.dataset.mode = modeKey; }, modeText);
@@ -1058,6 +1111,10 @@ const UI = {
         { const n = s.querySelector('.name'); n.textContent = id ? ITEMS[id].short : ''; n.classList.toggle('long', !!id && ITEMS[id].short.length > 8); }
         s.querySelector('.count').textContent = isGun ? `${p.loaded[id]}/${ITEMS[id].mag}` : '';
         s.querySelector('.swatch').style.background = id ? ITEMS[id].color : 'transparent';
+        const ico = s.querySelector('.ico');
+        if (id) ico.src = ItemIcons.url(id);
+        else ico.removeAttribute('src');
+        ico.alt = id ? ITEMS[id].name : '';
         s.classList.toggle('empty', !id);
       }, id ? (isGun ? `${id}:${p.loaded[id]}` : id) : '');
       const holding = !!id && !!p.held() && p.hand === HAND_SLOTS[i];
@@ -1136,6 +1193,12 @@ const UI = {
         const d = document.createElement('div');
         d.className = 'toast';
         d.textContent = x.text;
+        // A new message slides in; the ones already showing stay put.
+        if (!this.toastSeen) this.toastSeen = new WeakSet();
+        if (!this.toastSeen.has(x)) {
+          this.toastSeen.add(x);
+          d.classList.add('in');
+        }
         el.toasts.appendChild(d);
       }
     }, toastKey);

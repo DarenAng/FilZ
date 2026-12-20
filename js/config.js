@@ -88,11 +88,26 @@ const VEHICLE_TYPES = {
   jeepney:  { name: 'jeepney',  len: 5.0, wid: 2.0, maxSpeed: 11, accel: 3.0, brake: 9,  turn: 1.3, fuelUse: 1 / 2600, hp: 160, open: false },
   car:      { name: 'car',      len: 4.0, wid: 1.8, maxSpeed: 14, accel: 4.4, brake: 10, turn: 1.6, fuelUse: 1 / 3200, hp: 110, open: false },
   tricycle: { name: 'tricycle', len: 2.2, wid: 1.4, maxSpeed: 9,  accel: 4.0, brake: 8,  turn: 2.1, fuelUse: 1 / 4000, hp: 60,  open: true },
+  // At the checkpoints (js/soldiers.js).
+  police:   { name: 'police mobile', len: 4.4, wid: 1.9, maxSpeed: 15, accel: 4.6, brake: 10, turn: 1.6, fuelUse: 1 / 3000, hp: 130, open: false },
+  truck:    { name: 'army truck', len: 6.4, wid: 2.4, maxSpeed: 10, accel: 2.4, brake: 7, turn: 1.0, fuelUse: 1 / 1800, hp: 280, open: false },
 };
 // How well a vehicle goes on each kind of ground (share of top speed).
 const DRIVE_GRIP = {
   [T.ROAD]: 1, [T.PAVED]: 1, [T.COURT]: 0.9, [T.DIRT]: 0.75, [T.GRASS]: 0.6, [T.PADDY]: 0.3,
 };
+
+// V: hit with what is in your hand, up close. A long gun's stock (butt), a pistol (whip), or both
+// hands (shove, also with a blade or club in hand). dmg in hits, knock in metres, stun in seconds.
+const BASH = {
+  time: 0.35, wait: 0.6, reach: 1.25, arc: 1.1,
+  butt: { dmg: 1, knock: 1.1, stun: 1.4, noise: 3.5 },
+  whip: { dmg: 1, knock: 0.6, stun: 0.9, noise: 3 },
+  shove: { dmg: 0, knock: 1.0, stun: 1.0, noise: 3.5 },
+};
+// Sneaking up behind one with the knife: a silent kill. behind: how far round from where it faces
+// you must be (radians); time: how long the takedown takes.
+const TAKEDOWN = { reach: 1.3, behind: (100 * Math.PI) / 180, time: 0.6 };
 
 const STEP_INTERVAL = { sneak: 0.62, walk: 0.45, run: 0.3 };
 

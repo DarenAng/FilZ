@@ -49,6 +49,7 @@ function castRay(map, ox, oy, ang, maxD) {
 }
 
 const SOLDIER_LOOK = { body: '#4d5a3a', outline: '#2a3220', skin: '#a8774f', hair: '#3f4a2e', sleeve: '#465334', shoe: '#1e1e1c' };
+const POLICE_LOOK = { body: '#2b3a5c', outline: '#151d30', skin: '#a8774f', hair: '#1b2236', sleeve: '#2f4066', shoe: '#141414' };
 
 // Painted corrugated iron, the usual roof in town.
 const ROOF_COLORS = ['#8f3e2f', '#7d3328', '#3f6b4d', '#3d5f85', '#7a5236', '#8d9296', '#2f6f6a', '#9a4a2a'];
@@ -280,6 +281,7 @@ class Renderer {
     if (this.drawRoofs(view, light)) ctx.drawImage(this.roofCanvas, 0, 0);
 
     world();
+    this.drawPoliceLights(ctx, view, light);
     this.drawFlare(ctx, time);
     this.drawHeli(ctx, time);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2949,7 +2951,7 @@ class Renderer {
 
   zombieLook(z, a) {
     const tone = z.tone;
-    const body = z.uniform ? '#4d5a3a' : tone < 0.33 ? '#55624b' : tone < 0.66 ? '#5d5548' : '#4b5560';
+    const body = z.uniform === 'police' ? '#2b3a5c' : z.uniform ? '#4d5a3a' : tone < 0.33 ? '#55624b' : tone < 0.66 ? '#5d5548' : '#4b5560';
     return {
       body, outline: '#22291e', skin: '#8b9a79', sleeve: body, shoe: '#2c2a24',
       hair: tone < 0.5 ? '#2a2a22' : '#4a4034',
@@ -2964,14 +2966,31 @@ class Renderer {
       if (z.x < view.x0 || z.x > view.x1 || z.y < view.y0 || z.y > view.y1) continue;
       if (!canSee(z.x, z.y)) continue;
       const a = this.animState(z);
-      const k = Math.min(1, z.deadT / 0.45);
+      const FALL = 0.34;
+      const k = Math.min(1, z.deadT / FALL);
+      const e = 1 - Math.pow(1 - k, 3);
+      const decay = Math.exp(-this.dt * 11);
+      a.slideX = (a.slideX || 0) * decay;
+      a.slideY = (a.slideY || 0) * decay;
+      const throwBack = 0.32 * e;
+      const bx = z.x + (a.slideX || 0) + Math.cos(z.fallAngle) * throwBack;
+      const by = z.y + (a.slideY || 0) + Math.sin(z.fallAngle) * throwBack;
       if (k >= 1 && !a.landed) {
         a.landed = true;
-        if (z.deadT < 1) this.puff(z.x + Math.cos(z.fallAngle) * 0.3, z.y + Math.sin(z.fallAngle) * 0.3, 0.22, 0.6);
+        if (z.deadT < 1) {
+          const fx = bx + Math.cos(z.fallAngle) * 0.3;
+          const fy = by + Math.sin(z.fallAngle) * 0.3;
+          this.puff(fx, fy, 0.28, 0.7);
+          this.puff(fx - Math.sin(z.fallAngle) * 0.25, fy + Math.cos(z.fallAngle) * 0.25, 0.16, 0.5);
+          this.puff(fx + Math.sin(z.fallAngle) * 0.25, fy - Math.cos(z.fallAngle) * 0.25, 0.16, 0.5);
+        }
       }
+      const bump = z.deadT > FALL && z.deadT < FALL + 0.16 ? Math.sin(((z.deadT - FALL) / 0.16) * Math.PI) : 0;
       ctx.save();
       ctx.globalAlpha = clamp(1 - (z.deadT - 60) / 30, 0, 1);
-      this.drawFallen(ctx, z.x, z.y, z.fallAngle, k, this.zombieLook(z, a), Math.min(1, z.deadT / 2.5));
+      ctx.translate(bx, by);
+      ctx.scale(1 + 0.08 * bump, 1 + 0.08 * bump);
+      this.drawFallen(ctx, 0, 0, z.fallAngle, k, this.zombieLook(z, a), Math.min(1, z.deadT / 2.5));
       ctx.restore();
     }
   }
@@ -3084,8 +3103,8 @@ class Renderer {
       lean = 0.04;
     }
 
-    // A swing or shove.
-    if (p.attackCd > 0) {
+    // A swing or shove (the silent kill has its own, below).
+    if (p.attackCd > 0 && !(p.takedownT > 0)) {
       const k = 1 - p.attackCd / 0.45;
       if (weapon) {
         const sk = Math.min(1, k / 0.4);
@@ -3100,6 +3119,53 @@ class Renderer {
         hands = [-1, 1].map(side => ({ x: 0.16 + push * 0.3, y: side * (0.17 - push * 0.03) }));
         lean += push * 0.07;
       }
+    }
+
+    // V: a bash. Each has a wind-up, the blow, and the way back.
+    if (p.bashT > 0) {
+      // Three poses, blended: at rest, wound up (to 30%), the blow (55%), then back to rest.
+      const k = 1 - p.bashT / BASH.time;
+      const ease = t => t * t * (3 - 2 * t);
+      const [from, to, t] = k < 0.3 ? [0, 1, ease(k / 0.3)] : k < 0.55 ? [1, 2, ease((k - 0.3) / 0.25)] : [2, 0, ease((k - 0.55) / 0.45)];
+      const pose = keys => keys[from] + (keys[to] - keys[from]) * t;
+      const blow = from === 2 ? 1 - t : to === 2 ? t : 0; // how much of the blow is in it
+      if (p.bashKind === 'butt') {
+        // Turn the gun round, then drive the stock forward with both hands on it.
+        const gx = pose([0.14, 0.02, 0.44]);
+        const gy = pose([0.07, 0.16, 0]);
+        const ga = pose([-0.08, 2.6, 2.95]);
+        hands = [{ x: gx + Math.cos(ga) * 0.34, y: gy + Math.sin(ga) * 0.34 }, { x: gx, y: gy }];
+        item = { id: gun, angle: ga };
+        lean += blow * 0.12;
+        sway += pose([0, 0.25, -0.25]);
+      } else if (p.bashKind === 'whip') {
+        // A short chop with the pistol, the other hand up to guard.
+        const th = pose([-0.05, 1.3, -1.0]);
+        hands = [{ x: 0.14, y: -0.2 }, { x: 0.2 + Math.cos(th) * 0.18, y: 0.06 + Math.sin(th) * 0.22 }];
+        item = { id: 'pistol', angle: th - 0.5 };
+        lean += blow * 0.08;
+        sway += pose([0, 0.2, -0.25]);
+      } else {
+        // Both hands into them, a blade or club still in one.
+        const push = pose([0, 0.15, 1]);
+        hands = [-1, 1].map(side => ({ x: 0.12 + push * 0.36, y: side * (0.18 - push * 0.04) }));
+        item = weapon ? { id: weapon, angle: 0.95 } : null;
+        lean += push * 0.1;
+      }
+    }
+
+    // The silent kill: a hand over its mouth, then one stab.
+    if (p.takedownT > 0) {
+      const k = 1 - p.takedownT / TAKEDOWN.time;
+      const reach = Math.min(1, k / 0.3);
+      const stab = k < 0.35 ? 0 : k < 0.55 ? (k - 0.35) / 0.2 : 1 - Math.max(0, (k - 0.75) / 0.25);
+      const out = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+      hands = [
+        { x: 0.12 + reach * 0.34 * out, y: -0.18 + reach * 0.15 * out },
+        { x: 0.12 + stab * 0.3, y: 0.22 - stab * 0.16 },
+      ];
+      item = { id: weapon || 'knife', angle: 0.45 - stab * 0.6 };
+      lean += 0.12 * out;
     }
 
     // A throw: wind back, then fling.
@@ -3178,9 +3244,19 @@ class Renderer {
         const v = 2 + Math.random();
         this.bits.push({
           kind: 'casing', x: p.x + c * 0.3 - s * 0.1, y: p.y + s * 0.3 + c * 0.1,
-          vx: -s * v - c * 0.6, vy: c * v - s * 0.6, rot: Math.random() * 6, spin: 18,
-          t: 0, life: 12, color: big ? '#b8402f' : '#c9a646', len: big ? 0.11 : 0.07,
+          vx: -s * v - c * 0.6, vy: c * v - s * 0.6, rot: Math.random() * 6, spin: 18 + Math.random() * 10,
+          z: 0.3, vz: 1.3 + Math.random() * 0.8, // out of the gun, up, then down to bounce
+          t: 0, life: 12, color: big ? '#b8402f' : '#d4b04a', base: big ? '#c9a646' : '#a8842e', len: big ? 0.11 : 0.07,
         });
+        // Each flash a little different; smoke drifting off the muzzle; sparks thrown forward.
+        sh.fxRot = (Math.random() - 0.5) * 0.7;
+        sh.fxScale = 0.85 + Math.random() * 0.4;
+        this.puff(sh.x0 + c * 0.3, sh.y0 + s * 0.3, big ? 0.2 : 0.12, big ? 0.9 : 0.6);
+        for (let i = 0; i < (big ? 5 : 3); i++) {
+          const a = sh.angle + (Math.random() - 0.5) * (big ? 0.8 : 0.5);
+          const sv = 6 + Math.random() * 5;
+          this.bits.push({ kind: 'spark', x: sh.x0, y: sh.y0, vx: Math.cos(a) * sv, vy: Math.sin(a) * sv, t: 0, life: 0.07 + Math.random() * 0.08 });
+        }
       }
       if (sh.what === 'wall') {
         for (let i = 0; i < 4; i++) {
@@ -3203,7 +3279,8 @@ class Renderer {
     const dt = this.dt;
     for (const b of this.bits) {
       b.t += dt;
-      const fr = Math.exp(-dt * (b.kind === 'casing' ? 6 : 8));
+      const flying = b.kind === 'casing' && b.z > 0;
+      const fr = Math.exp(-dt * (flying ? 1.2 : b.kind === 'casing' ? 6 : 8));
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.vx *= fr;
@@ -3211,6 +3288,20 @@ class Renderer {
       if (b.kind === 'casing') {
         b.rot += b.spin * dt;
         b.spin *= fr;
+        if (b.z > 0 || b.vz > 0) {
+          b.vz -= 9.8 * dt;
+          b.z += b.vz * dt;
+          if (b.z <= 0) {
+            // Hits the ground: a smaller bounce each time, then it rolls to a stop.
+            b.z = 0;
+            if (b.vz < -0.6) {
+              b.vz = -b.vz * 0.38;
+              b.vx *= 0.55;
+              b.vy *= 0.55;
+              b.spin = -b.spin * 0.7;
+            } else b.vz = 0;
+          }
+        }
       }
       if (b.kind === 'blood' && b.t >= b.life) this.stains.push({ x: b.x, y: b.y, r: b.r * 2.2, t: 0 });
     }
@@ -3228,12 +3319,25 @@ class Renderer {
     }
     for (const b of this.bits) {
       if (b.kind === 'casing') {
+        const h = b.z || 0;
         ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.rot);
         ctx.globalAlpha = Math.min(1, (b.life - b.t) / 2);
-        ctx.fillStyle = b.color;
+        if (h > 0.01) {
+          // its shadow on the ground while it is in the air
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+          ctx.beginPath();
+          ctx.ellipse(b.x, b.y, b.len * 0.5, 0.025, b.rot, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.translate(b.x, b.y - h * 0.5);
+        ctx.rotate(b.rot);
+        const sc = 1 + h * 0.6;
+        ctx.scale(sc, sc);
+        const hot = b.t < 0.12;
+        ctx.fillStyle = hot ? '#fff1b8' : b.color;
         ctx.fillRect(-b.len / 2, -0.022, b.len, 0.044);
+        ctx.fillStyle = hot ? '#ffe08a' : b.base || b.color;
+        ctx.fillRect(b.len / 2 - b.len * 0.3, -0.024, b.len * 0.3, 0.048);
         ctx.restore();
       } else if (b.kind === 'spark') {
         ctx.strokeStyle = `rgba(255, 220, 140, ${1 - b.t / b.life})`;
@@ -3262,9 +3366,9 @@ class Renderer {
         ctx.lineTo(sh.x1, sh.y1);
         ctx.stroke();
       }
-      if (sh.first && sh.t < 0.06) {
-        const k = 1 - sh.t / 0.06;
-        const big = sh.gun === 'shotgun' ? 1.4 : 1;
+      if (sh.first && sh.t < 0.07) {
+        const k = 1 - sh.t / 0.07;
+        const big = (sh.gun === 'shotgun' ? 1.4 : 1) * (sh.fxScale || 1);
         const grad = ctx.createRadialGradient(sh.x0, sh.y0, 0, sh.x0, sh.y0, 0.9 * big);
         grad.addColorStop(0, `rgba(255, 240, 190, ${0.75 * k})`);
         grad.addColorStop(1, 'rgba(255, 200, 100, 0)');
@@ -3274,7 +3378,12 @@ class Renderer {
         ctx.fill();
         ctx.save();
         ctx.translate(sh.x0, sh.y0);
-        ctx.rotate(sh.angle);
+        ctx.rotate(sh.angle + (sh.fxRot || 0) * 0.3);
+        // a white-hot core
+        ctx.fillStyle = `rgba(255, 255, 245, ${k})`;
+        ctx.beginPath();
+        ctx.arc(0.05, 0, 0.07 * big, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = `rgba(255, 250, 220, ${k})`;
         ctx.beginPath();
         ctx.moveTo(0, -0.07 * big);
@@ -3297,7 +3406,12 @@ class Renderer {
 
   drawZombie(ctx, z, time) {
     const g = this.game;
+    const before = this.animState(z);
+    const ox = before.x;
+    const oy = before.y;
     const a = this.stepAnim(z, (Math.PI * 2) / 0.9, 0.55);
+    this.hitReaction(z, a, ox, oy);
+    const r = a.recoil * a.recoil;
     const t = time + a.seed;
     const chasing = z.seesPlayer || z.state === 'investigate' ? 1 : 0;
     a.chase += (chasing - a.chase) * Math.min(1, this.dt * 4);
@@ -3357,10 +3471,41 @@ class Renderer {
       });
     }
 
-    this.drawFigure(ctx, z.x, z.y, {
-      angle: a.body, sway, phase: a.phase, stride: a.stride, lean, hands, head, shake,
+    if (r > 0) {
+      lean -= 0.24 * r;
+      head = { ...head, x: head.x - 0.12 * r, turn: head.turn + a.twist * 0.5 * r };
+    }
+    this.drawFigure(ctx, z.x + a.slideX, z.y + a.slideY, {
+      angle: a.body + a.twist * 0.45 * r, sway, phase: a.phase, stride: a.stride, lean, hands, head, shake,
       breathe: a.speed < 0.2 ? Math.sin(t * 1.4) * 0.01 : 0, flash: a.flash, flashColor: '#fff3e0',
     }, this.zombieLook(z, a));
+  }
+
+  // A new hit on this one (z.hitN went up): it is thrown back from where it stood, slides the rest
+  // of the way over a moment, twists, and bleeds. Only the drawing: where it really is is z.x, z.y.
+  hitReaction(z, a, ox, oy) {
+    if (a.slideX === undefined) Object.assign(a, { slideX: 0, slideY: 0, recoil: 0, twist: 1, hitN: z.hitN || 0 });
+    if ((z.hitN || 0) !== a.hitN) {
+      a.hitN = z.hitN || 0;
+      a.recoil = 1;
+      a.twist = Math.random() < 0.5 ? -1 : 1;
+      const jx = ox - z.x;
+      const jy = oy - z.y;
+      if (Math.hypot(jx, jy) < 1.5) {
+        a.slideX += jx;
+        a.slideY += jy;
+      }
+      const d = z.hitDir || 0;
+      for (let i = 0; i < 4; i++) {
+        const ang = d + (Math.random() - 0.5) * 1.3;
+        const v = 1.2 + Math.random() * 2.2;
+        this.bits.push({ kind: 'blood', x: z.x + a.slideX, y: z.y + a.slideY, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, life: 0.22 + Math.random() * 0.2, r: 0.025 + Math.random() * 0.025 });
+      }
+    }
+    const decay = Math.exp(-this.dt * 11);
+    a.slideX *= decay;
+    a.slideY *= decay;
+    a.recoil = Math.max(0, a.recoil - this.dt * 3.2);
   }
 
   drawZombies(ctx, view, canSee, time) {
@@ -3575,7 +3720,9 @@ class Renderer {
     this.drawRoads(ctx, x0, y0, x1, y1);
     this.drawRoadMarks(ctx, x0, y0, x1, y1);
     for (let y = y0; y < ty1; y++) {
-      for (let x = x0; x < tx1; x++) if (map.tiles[y * S + x] === T.BARRIER) this.drawBarrier(ctx, x, y);
+      for (let x = x0; x < tx1; x++) {
+        if (map.tiles[y * S + x] === T.BARRIER && !(map.cpTiles && map.cpTiles.has(y * S + x))) this.drawBarrier(ctx, x, y);
+      }
     }
     for (let y = y0 - 1; y <= y1; y++) {
       for (let x = x0 - 1; x <= x1; x++) if (map.inside(x, y) && map.tiles[y * S + x] === T.JUNGLE) this.drawJungle(ctx, x, y);
@@ -3779,7 +3926,8 @@ class Renderer {
   drawGround(ctx, map, x, y, over) {
     let t = over ?? map.get(x, y);
     if (t === T.VEHICLE) t = map.under[map.idx(x, y)]; // vehicles are drawn on their own, over the ground
-    if (t === T.BARRIER) t = T.ROAD;
+    // A checkpoint's barriers and sandbags are drawn on their own too, over the ground they stand on.
+    if (t === T.BARRIER) t = map.cpTiles && map.cpTiles.has(map.idx(x, y)) ? map.under[map.idx(x, y)] : T.ROAD;
     if (t === T.FURN && map.bld[map.idx(x, y)] < 0) t = T.GRASS;
     const h = tileHash(x, y);
     const speck = (colors, n) => {
@@ -4166,20 +4314,23 @@ class Renderer {
       if (s.x < view.x0 - 1 || s.x > view.x1 + 1 || s.y < view.y0 - 1 || s.y > view.y1 + 1) continue;
       if (s.dead) {
         if (s.risen) continue;
-        this.drawFallen(ctx, s.x, s.y, s.fallAngle, Math.min(1, s.deadT / 0.5), SOLDIER_LOOK, Math.min(1, s.deadT / 2.5));
+        this.drawFallen(ctx, s.x, s.y, s.fallAngle, Math.min(1, s.deadT / 0.5), s.police ? POLICE_LOOK : SOLDIER_LOOK, Math.min(1, s.deadT / 2.5));
         continue;
       }
       if (!canSee(s.x, s.y)) continue;
       const a = this.stepAnim(s, (Math.PI * 2) / 0.8);
       a.stride += (clamp(a.speed / 1.5, 0, 1.2) - a.stride) * Math.min(1, this.dt * 8);
       const kick = s.shotT > 0 ? s.shotT / 0.16 : 0;
+      // Soldiers carry a long gun; police officers a pistol in both hands.
+      const hands = s.police
+        ? [{ x: 0.36 - kick * 0.06, y: -0.035 }, { x: 0.4 - kick * 0.06, y: 0.04 }]
+        : [{ x: 0.44 - kick * 0.06, y: 0.035 }, { x: 0.14 - kick * 0.04, y: 0.07 }];
       this.drawFigure(ctx, s.x, s.y, {
         angle: a.body, sway: Math.sin(a.phase * 0.5) * 0.05 * a.stride, phase: a.phase, stride: a.stride,
         lean: 0.03 - kick * 0.05, crouch: 0, breathe: a.speed < 0.2 ? Math.sin(time * 2 + s.post.x) * 0.01 : 0,
-        hands: [{ x: 0.44 - kick * 0.06, y: 0.035 }, { x: 0.14 - kick * 0.04, y: 0.07 }],
-        item: { id: 'shotgun', angle: -0.08 }, head: { x: 0, turn: 0 },
+        hands, item: s.police ? { id: 'pistol', angle: -0.05 - kick * 0.4 } : { id: 'shotgun', angle: -0.08 }, head: { x: 0, turn: 0 },
         flash: s.hurtT > 0 ? 1 : 0, flashColor: '#ff8a7a',
-      }, SOLDIER_LOOK);
+      }, s.police ? POLICE_LOOK : SOLDIER_LOOK);
       if (s.shotT > 0) {
         ctx.fillStyle = `rgba(255, 236, 170, ${0.9 * kick})`;
         ctx.beginPath();
@@ -4196,34 +4347,99 @@ class Renderer {
     }
   }
 
-  // Checkpoints: sandbag walls facing out, an ammo crate in the middle, a sign.
+  // Checkpoints: concrete barriers across the street, sandbag bunkers beside it, an ammo crate in
+  // the middle, traffic cones at a police one, and a sign.
   drawCheckpoints(ctx, view) {
     const g = this.game;
     for (const cp of g.checkpoints) {
-      if (cp.x + 7 < view.x0 || cp.x - 7 > view.x1 || cp.y + 7 < view.y0 || cp.y - 7 > view.y1) continue;
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (const a of cp.walls) {
-        ctx.strokeStyle = '#a8956a';
-        ctx.lineWidth = 0.55;
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y, 4.3, a - 0.42, a + 0.42);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(60, 48, 30, 0.35)';
-        ctx.lineWidth = 0.04;
-        for (let k = 0; k <= 4; k++) {
-          const b = a - 0.42 + (k / 4) * 0.84;
-          ctx.beginPath();
-          ctx.moveTo(cp.x + Math.cos(b) * 4.02, cp.y + Math.sin(b) * 4.02);
-          ctx.lineTo(cp.x + Math.cos(b) * 4.58, cp.y + Math.sin(b) * 4.58);
-          ctx.stroke();
+      const r = cp.hw + 8;
+      if (cp.x + r < view.x0 || cp.x - r > view.x1 || cp.y + r < view.y0 || cp.y - r > view.y1) continue;
+      for (const pc of cp.pieces) {
+        if (pc.kind === 'barrier') this.drawJersey(ctx, pc);
+        else this.drawSandbags(ctx, pc);
+      }
+      if (cp.kind === 'police') {
+        const ux = Math.cos(cp.angle);
+        const uy = Math.sin(cp.angle);
+        const R = CHECKPOINT.row;
+        const G = CHECKPOINT.gap;
+        // Cones lead each lane to its row's gap.
+        for (const [f, s] of [[-R - 1.3, cp.hw - G - 0.1], [-R - 2.6, cp.hw - G - 0.1], [R + 1.3, -cp.hw + G + 0.1], [R + 2.6, -cp.hw + G + 0.1]]) {
+          this.drawCone(ctx, cp.x + ux * f - uy * s, cp.y + uy * f + ux * s);
         }
       }
-      ctx.lineCap = 'butt';
-      ctx.restore();
       this.drawCrate(ctx, cp.crate);
-      this.drawTag(ctx, cp.x, cp.y - 5.4, 'CHECKPOINT', '#4d5a3a');
+      const police = cp.kind === 'police';
+      this.drawTag(ctx, cp.x, cp.y - cp.hw - 3.2, police ? 'POLICE CHECKPOINT' : 'ARMY CHECKPOINT', police ? '#1f4fa8' : '#4d5a3a');
     }
+  }
+
+  // A run of concrete road barriers, block by block, from (x0, y0) to (x1, y1).
+  drawJersey(ctx, pc) {
+    const L = Math.hypot(pc.x1 - pc.x0, pc.y1 - pc.y0);
+    const n = Math.max(1, Math.round(L / 1.25));
+    const step = L / n;
+    ctx.save();
+    ctx.translate(pc.x0, pc.y0);
+    ctx.rotate(Math.atan2(pc.y1 - pc.y0, pc.x1 - pc.x0));
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(0.06, -0.24, L, 0.62); // the shadow
+    for (let i = 0; i < n; i++) {
+      const x = i * step + 0.04;
+      const w = step - 0.08;
+      ctx.fillStyle = '#b9b4a9';
+      ctx.fillRect(x, -0.31, w, 0.62); // the wide foot
+      ctx.fillStyle = '#d3cfc5';
+      ctx.fillRect(x + 0.04, -0.13, w - 0.08, 0.26); // the narrow top
+      ctx.fillStyle = i % 2 ? '#d84a2a' : '#f0ede4'; // red and white reflective bands
+      ctx.fillRect(x + w / 2 - 0.18, -0.13, 0.36, 0.26);
+      ctx.strokeStyle = 'rgba(60, 56, 50, 0.55)';
+      ctx.lineWidth = 0.03;
+      ctx.strokeRect(x, -0.31, w, 0.62);
+    }
+    ctx.restore();
+  }
+
+  // A wall of sandbags, two staggered courses, from (x0, y0) to (x1, y1).
+  drawSandbags(ctx, pc) {
+    const L = Math.hypot(pc.x1 - pc.x0, pc.y1 - pc.y0);
+    ctx.save();
+    ctx.translate(pc.x0, pc.y0);
+    ctx.rotate(Math.atan2(pc.y1 - pc.y0, pc.x1 - pc.x0));
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.roundRect(-0.2, -0.26, L + 0.5, 0.66, 0.2);
+    ctx.fill();
+    const tones = ['#b39d6d', '#a8925f', '#bca779', '#9f8a5a'];
+    for (const [row, y, off] of [[0, -0.31, 0], [1, 0.02, 0.27]]) {
+      for (let x = -0.27 + off, i = 0; x < L; x += 0.54, i++) {
+        ctx.fillStyle = tones[Math.floor(tileHash(Math.round(pc.x0 * 7) + i, row, Math.round(pc.y0 * 7)) * tones.length)];
+        ctx.beginPath();
+        ctx.roundRect(x, y, 0.52, 0.29, 0.1);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(70, 55, 35, 0.55)';
+        ctx.lineWidth = 0.03;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(70, 55, 35, 0.35)'; // the tied end
+        ctx.fillRect(x + 0.42, y + 0.06, 0.05, 0.17);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawCone(ctx, x, y) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x - 0.16, y - 0.12, 0.36, 0.36);
+    ctx.fillStyle = '#e8641e';
+    ctx.fillRect(x - 0.2, y - 0.2, 0.4, 0.4);
+    ctx.beginPath();
+    ctx.arc(x, y, 0.13, 0, Math.PI * 2);
+    ctx.fillStyle = '#f1efe8';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 0.07, 0, Math.PI * 2);
+    ctx.fillStyle = '#e8641e';
+    ctx.fill();
   }
 
   // The radio table: a field radio, and the flare gun beside it once headquarters asks for it.
@@ -4417,10 +4633,44 @@ class Renderer {
     ctx.rotate(v.angle + Math.PI); // the art has its nose at x = 0
     ctx.translate(-L / 2, -W / 2);
     const driven = g.player.vehicle === v;
+    // A police mobile flashes red, then blue, twice each, while its officers are up or you drive it.
+    st.red = false;
+    st.blue = false;
+    if (v.kind === 'police' && (driven || g.soldiers.some(q => !q.dead && q.group && q.group.vehicle === v))) {
+      const ph = (time * 1.6 + st.seed) % 1;
+      st.red = ph < 0.1 || (ph > 0.16 && ph < 0.26);
+      st.blue = (ph > 0.5 && ph < 0.6) || (ph > 0.66 && ph < 0.76);
+    }
     this.drawVehicleBody(ctx, v, L, W, {
       head: v.running && g.daylight() < 0.8,
       brake: driven && (v.braking || v.speed < -0.3),
+      red: st.red,
+      blue: st.blue,
     });
+    ctx.restore();
+  }
+
+  // After dark (and faintly by day): the police mobiles' red and blue wash over the street. Drawn
+  // over the dark, so you can see them flashing from far off.
+  drawPoliceLights(ctx, view, light) {
+    const k = 0.3 + 0.7 * Math.max(0, 1 - light.daylight);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const v of this.game.map.vehicles) {
+      if (v.kind !== 'police') continue;
+      const st = this.vanims.get(v);
+      if (!st || !(st.red || st.blue)) continue;
+      if (v.cx + 8 < view.x0 || v.cx - 8 > view.x1 || v.cy + 8 < view.y0 || v.cy - 8 > view.y1) continue;
+      const rgb = st.red ? '255, 46, 40' : '40, 110, 255';
+      const grad = ctx.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, 6);
+      grad.addColorStop(0, `rgba(${rgb}, ${0.5 * k})`);
+      grad.addColorStop(0.35, `rgba(${rgb}, ${0.2 * k})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(v.cx, v.cy, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -4491,6 +4741,113 @@ class Renderer {
       ctx.fillStyle = '#7d1a14';
       ctx.fillRect(w - 0.12, 0.22, 0.07, 0.28);
       ctx.fillRect(w - 0.12, h - 0.5, 0.07, 0.28);
+    } else if (v.kind === 'police') {
+      // White, a blue band down each side, POLICE across the hood, a light bar on the roof.
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.roundRect(0.04, 0.06, w - 0.08, h - 0.12, 0.32);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 0.03;
+      ctx.stroke();
+      ctx.fillStyle = v.accent;
+      ctx.fillRect(0.3, 0.1, w - 0.6, 0.13);
+      ctx.fillRect(0.3, h - 0.23, w - 0.6, 0.13);
+      ctx.fillStyle = '#25323a';
+      ctx.beginPath(); // windshield
+      ctx.moveTo(1.25, 0.24);
+      ctx.lineTo(1.7, 0.32);
+      ctx.lineTo(1.7, h - 0.32);
+      ctx.lineTo(1.25, h - 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath(); // rear window
+      ctx.moveTo(3.2, 0.32);
+      ctx.lineTo(3.6, 0.26);
+      ctx.lineTo(3.6, h - 0.26);
+      ctx.lineTo(3.2, h - 0.32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.05)';
+      ctx.fillRect(1.7, 0.32, 1.5, h - 0.64); // roof
+      // The light bar: red on one side, blue on the other, bright when it flashes.
+      ctx.fillStyle = '#1e2126';
+      ctx.fillRect(2.2, 0.28, 0.34, h - 0.56);
+      ctx.fillStyle = lit.red ? '#ff4a3a' : '#7a2420';
+      ctx.fillRect(2.24, 0.32, 0.26, h / 2 - 0.36);
+      ctx.fillStyle = lit.blue ? '#5aa0ff' : '#1d3466';
+      ctx.fillRect(2.24, h / 2 + 0.04, 0.26, h / 2 - 0.36);
+      ctx.save(); // POLICE across the hood
+      ctx.translate(0.66, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.scale(0.018, 0.018);
+      ctx.font = '800 20px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = v.accent;
+      ctx.fillText('POLICE', 0, 0);
+      ctx.restore();
+      ctx.fillStyle = '#2b2d31';
+      ctx.fillRect(1.25, 0.0, 0.14, 0.09); // mirrors
+      ctx.fillRect(1.25, h - 0.09, 0.14, 0.09);
+      ctx.fillStyle = '#e8e2c0';
+      ctx.fillRect(0.06, 0.26, 0.07, 0.3);
+      ctx.fillRect(0.06, h - 0.56, 0.07, 0.3);
+      ctx.fillStyle = '#7d1a14';
+      ctx.fillRect(w - 0.12, 0.24, 0.07, 0.28);
+      ctx.fillRect(w - 0.12, h - 0.52, 0.07, 0.28);
+    } else if (v.kind === 'truck') {
+      // Olive drab: the cab at the nose, a canvas cover over the bed, a white star on top.
+      ctx.fillStyle = '#1c1d1a';
+      ctx.fillRect(0.5, 0, 0.7, h); // front wheels, peeking out
+      ctx.fillRect(w - 2.1, 0, 1.5, h); // the rear pair
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.roundRect(0.04, 0.12, 1.85, h - 0.24, 0.18); // the cab
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 0.03;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      for (let i = 0; i < 4; i++) ctx.fillRect(0.1 + i * 0.1, 0.4, 0.04, h - 0.8); // the grille
+      ctx.fillStyle = '#25323a';
+      ctx.fillRect(0.72, 0.3, 0.26, h - 0.6); // windshield
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(1.0, 0.3, 0.8, h - 0.6); // the cab roof
+      ctx.fillStyle = '#5c6a45';
+      ctx.beginPath();
+      ctx.roundRect(1.98, 0.05, w - 2.02, h - 0.1, 0.12); // the canvas
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 0.05;
+      for (let x = 2.6; x < w - 0.2; x += 0.75) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0.08);
+        ctx.lineTo(x, h - 0.08);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(2.0, h / 2 - 0.1, w - 2.06, 0.2);
+      // The star.
+      ctx.fillStyle = '#e6e2cf';
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rr = i % 2 ? 0.14 : 0.34;
+        const sx = w - 1.7 + Math.cos(a) * rr;
+        const sy = h / 2 + Math.sin(a) * rr;
+        if (i) ctx.lineTo(sx, sy);
+        else ctx.moveTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2b2d2a';
+      ctx.fillRect(0.82, 0.02, 0.14, 0.12); // mirrors
+      ctx.fillRect(0.82, h - 0.14, 0.14, 0.12);
+      ctx.fillStyle = '#7d1a14';
+      ctx.fillRect(w - 0.1, 0.2, 0.07, 0.3);
+      ctx.fillRect(w - 0.1, h - 0.5, 0.07, 0.3);
     } else {
       // A motorcycle with a sidecar beside it, both under one canopy.
       const my = 0.32;

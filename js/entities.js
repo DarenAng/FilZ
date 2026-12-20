@@ -147,6 +147,10 @@ class Player {
     this.fireCd = 0;
     this.recoilT = 0;
     this.throwT = 0;
+    this.bashT = 0;        // a bash playing (see BASH)
+    this.bashCd = 0;       // until the next bash
+    this.bashKind = null;  // 'butt', 'whip' or 'shove'
+    this.takedownT = 0;    // a silent knife kill playing
   }
 
   // Only the weapon from one of the three hand slots is ever in your hand. Not while driving.

@@ -412,17 +412,28 @@ const Picker = {
       const d = Math.round(Math.hypot(c.x - g.homeCenter.x, c.y - g.homeCenter.y) / 10) * 10;
       label(d + ' m', (hx + cx) / 2, (hy + cy) / 2 - 12 * dpr, '#f3efe4', 12);
 
+      // Police ones a blue diamond, army ones an olive square: a different shape, not only colour.
       for (const cp of g.checkpoints || []) {
         const x = ox + cp.x * s;
         const y = oy + cp.y * s;
-        ctx.fillStyle = '#9aa86a';
+        const police = cp.kind === 'police';
+        ctx.fillStyle = police ? '#5b8de0' : '#9aa86a';
         ctx.strokeStyle = 'rgba(0,0,0,0.8)';
         ctx.lineWidth = 1.5 * dpr;
         ctx.beginPath();
-        ctx.rect(x - 4.5 * dpr, y - 4.5 * dpr, 9 * dpr, 9 * dpr);
+        if (police) {
+          const r = 5.5 * dpr;
+          ctx.moveTo(x, y - r);
+          ctx.lineTo(x + r, y);
+          ctx.lineTo(x, y + r);
+          ctx.lineTo(x - r, y);
+          ctx.closePath();
+        } else {
+          ctx.rect(x - 4.5 * dpr, y - 4.5 * dpr, 9 * dpr, 9 * dpr);
+        }
         ctx.fill();
         ctx.stroke();
-        if (v.s >= 1.2) label('Checkpoint', x, y - 12 * dpr, '#c9d39c', 11);
+        if (v.s >= 1.2) label(police ? 'Police' : 'Army', x, y - 12 * dpr, police ? '#b8cdf5' : '#c9d39c', 11);
       }
 
       // The camp: its fence, a pulsing ring and a label.

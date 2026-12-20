@@ -20,13 +20,19 @@ The clock runs one game minute every real second (a day is 24 real minutes; the 
 before 2 pm about 7.5). You see the exact time only while you wear a **watch**; without one,
 the clock shows only the part of the day (morning, noon, dusk...).
 
-You get hungry and thirsty as the hours pass (the **Needs** panel, top right). Eat and
+Your health is a bar, a number and a word (Fine, Hurt, Badly hurt) with a sign, bottom left;
+the panel pulses red when you are badly hurt. You get hungry and thirsty as the hours pass (the
+**Needs** panel, top right, says Fine, Hungry, Thirsty, Starving or Parched with a sign). Eat and
 drink from your bag; at the top of either bar you start losing health. Everything in the
 bag is used from the bag (G): there are no number keys for it.
 The camp has a weapon rack, a medical box, a food box and an ammo crate (refilled every
-25 seconds). Military checkpoints on the streets have soldiers and ammo too, but their
-gunfire keeps drawing more of the dead. Soldiers move, and the dead go for them; one who
-falls gets back up as one of them.
+25 seconds). Checkpoints across the streets have ammo too, but their gunfire keeps drawing
+more of the dead: three police checkpoints in the town centre (two officers with pistols, a
+police mobile with its lights flashing, pistol rounds) and five army ones further out (three
+soldiers, an army truck, rounds and shells). Each has concrete barriers across the street
+(zig-zag through the gaps) and sandbag bunkers beside it. You can drive the police mobile and
+the army truck. Soldiers and officers move, and the dead go for them; one who falls gets
+back up as one of them.
 
 Houses have rooms: a living room, a kitchen, a dining room, bedrooms and a bathroom
 (small houses fewer). Inside walls have open doorways; bedrooms and bathrooms have a
@@ -75,10 +81,24 @@ hiking pack (+4, hardware stores, bedrooms) and a rucksack (+6, police lockers a
 a touch slower). Your character wears it on their back. Taking one off only works if what is in
 the bag still fits without it.
 
+### A new game, step by step
+
+1. **Start screen:** your character. Your very first username opens the character editor
+   straight away. **Next** (Enter) goes on; **Continue** (when you have a saved run) goes straight
+   back into it.
+2. **Role screen:** pick who you were before it started (below). **Back** (Esc) returns to the
+   start screen and keeps any saved run; **Next** (Enter) makes the new run. Police and military
+   roll the die on the next card.
+3. **Intro:** about 16 seconds over your new town on Day 1 morning, the camera coming down to your
+   home: what the radio says, the camp, the checkpoints, 2 pm. Enter, Esc, Space or **Skip** skips it.
+4. **Map:** "Your way out": where you live and where the camp is. **Go** (Enter) and you play.
+
+**Try again** and **Play again** go back to the role screen, as you are.
+
 ### Roles
 
-The start screen shows your **role** on one line; **Change** opens the list to pick another
-(Done folds it again). Each has its own starting kit and perks:
+The role screen lists every role, police and military first; your last pick is chosen already.
+Each has its own starting kit and perks:
 
 | Role | Starts with | Perks |
 | --- | --- | --- |
@@ -95,13 +115,13 @@ The start screen shows your **role** on one line; **Change** opens the list to p
 | Fisher | knife, sardines, water | hungry and thirsty more slowly |
 | Jeepney driver | fuel can, water | drives faster, uses less fuel |
 
-Police and military roles are not a sure thing: starting a run rolls a die, and you get the
-role on a 4 or higher (half the time). Otherwise you get one of the everyday roles at random.
+Police and military roles are not a sure thing: Next on the role screen rolls a die, and you get
+the role on a 4 or higher (half the time). Otherwise you get one of the everyday roles at random.
 Police and military start with their guns loaded and their ammo in the bag.
 
-The start screen is a panel down the left; beside it a short trailer plays, made with the game
-itself (a quiet morning, a checkpoint, the dead coming up a street, a fight, a night at home, a
-drive, the flare and the helicopter at the camp), and starts over. The panel first asks your **username**.
+The start screen is a panel down the left; beside it the game's highlights play, made with the
+game itself (the dead coming up a street, a fight, a night at home, a drive, the flare and the
+helicopter at the camp), and start over. The panel first asks your **username**.
 Then it shows your face, **Change username**, and **Edit character** (or C), which opens the
 editor with your username (shown on your health panel) and five tabs (Tab switches them). Your
 character can only be changed here: once a run starts, you stay as you are.
@@ -132,7 +152,8 @@ Each run starts with the **town map**: your house, the evacuation camp and the w
 the checkpoints. F (MAP on a phone) opens it again; the game waits while it is open.
 
 **Esc** pauses. The pause menu has two tabs. **Settings**: volume, sound on or off, zoom, screen
-shake, full screen. **Controls**: every key; click one and press the key you want instead (if
+shake, **Text size** (Normal or Large; the start screen has it too), **HUD** (Full, or Minimal:
+just the next step of the guide, no place name, no item line, no need bars), full screen. **Controls**: every key; click one and press the key you want instead (if
 another action had it, the two swap; Esc keeps the old one), and Reset keys. The hints in the
 game show the keys you chose. Settings and keys are kept in this browser. **Keep going** goes
 back to the game; **Quit to menu** (it asks first) ends the run and goes back to the start screen.
@@ -168,6 +189,7 @@ controls on a computer.
 | Left thumb, anywhere on the left half | Move (push all the way to run) |
 | Tap the street | Turn that way and strike or shoot |
 | ACT | Strike or shoot, aimed at the nearest zombie you can see · horn while driving |
+| BASH | As V below: the stock, the pistol, or a shove |
 | USE | Open, search, drive; hold it to board up |
 | THROW · RELOAD/REST · SNEAK · LIGHT | As the keys below |
 | BAG · − + · SOUND · FULL · II | Your bag (eat, drink, wear, swap weapons), zoom, sound, full screen, pause |
@@ -177,7 +199,7 @@ controls on a computer.
 
 The first time, the start screen asks how you want to play:
 
-- **Play offline**: your username, character, role and settings stay in this browser.
+- **Single player** (offline): your username, character, role and settings stay in this browser.
   Nothing goes over the internet.
 - **Sign in** (email and password, or Google): the same things are kept on your account,
   so they follow you to another computer or phone. Passwords go to Firebase only; the
@@ -186,7 +208,7 @@ The first time, the start screen asks how you want to play:
 
 Either way your run is saved every minute, when you pause and when you quit to the menu.
 The start screen then shows **Continue: Day 1 · 13:20**. **New game** asks first, because
-there is one save per player. Dying or getting out on the helicopter ends the run and
+there is one save per player; the save goes only once Next on the role screen makes the new run. Dying or getting out on the helicopter ends the run and
 deletes its save. The zombies come back where they were.
 
 Signing in works from the game's web address (http://localhost:5173, 127.0.0.1:5500, or a
@@ -203,7 +225,7 @@ their own documents (`firestore.rules`): `players/<id>` holds the profile,
 | --- | --- |
 | W A S D / arrows | Move, or drive |
 | Shift | Run (loud) |
-| C | Sneak on / off (silent, slow) |
+| C | Sneak on / off (silent, slow). Sneaking with the knife, a strike on one that hasn't seen you, from behind, kills it silently |
 | E | Open or close a door or window, search, get in or out of a vehicle, use the camp radio |
 | Walk into an open window | Climb through it |
 | Hold E | Board up a window or door (needs plywood) |
@@ -212,6 +234,7 @@ their own documents (`firestore.rules`): `players/<id>` holds the profile,
 | Right mouse (hold) | Aim: face the cursor (no running while you aim) |
 | Left click while aiming | Punch, strike, or shoot what is in hand |
 | Space | Punch, strike, or shoot where you face · horn while driving |
+| V | Bash, no shot fired: a shotgun hits with the stock, a pistol hits with the gun, a knife, club or empty hands shove them back. It knocks them down for a moment and breaks a grab |
 | Q | Throw a bottle or firecracker at the cursor |
 | 1 / 2 / 3 | Hold your primary / secondary / melee weapon (again: put it away) |
 | Mouse wheel | Zoom in / out (see more or less of the town) |
@@ -238,8 +261,8 @@ there is always at least a metre between two of them. From outside you see only 
 Streets are drawn smooth along their real lines, with a concrete curb along both sides of the
 paved ones and a dashed line down the middle of the main roads; dirt tracks have no curb.
 
-Every run starts in a **random house** within 400 m of the town center (Start, Try again and
-Play again each pick a new one). The evacuation camp is random too, but always far across town:
+Every run starts in a **random house** within 400 m of the town center (each new run, made by
+Next on the role screen, picks a new one). The evacuation camp is random too, but always far across town:
 at least 450 m away, among the farthest good spots (usually 550–900 m).
 
 The data is saved in the folder (`data/nasugbu.js`), so the game needs no internet.
@@ -277,11 +300,13 @@ Map data © OpenStreetMap contributors, available under the Open Database Licens
   when you sign in); `js/firebase-config.js` names the Firebase project
 - `firestore.rules` – who may read and write what in the database (each player: their own)
 - `tests/` – `node tests/save_test.js`, `node tests/account_test.js`,
-  `node tests/cloud_test.js` (no browser or internet needed)
+  `node tests/cloud_test.js`, `node tests/intro_test.js` (no browser or internet needed)
 - `js/look.js` – your character's look (name, skin, hair, clothes), kept in the browser
-- `js/settings.js` – the pause-menu settings (volume, screen shake) and the keys you chose, kept in the browser
+- `js/settings.js` – the pause-menu settings (volume, screen shake, text size, HUD) and the keys you chose, kept in the browser
+- `js/status.js` – how you are (health, hunger and thirst) in words and signs, not by colour alone
 - `js/icons.js` – the pictures of things in the inventory, drawn in code
-- `js/trailer.js` – the trailer on the start screen, played with the game itself
+- `js/trailer.js` – the highlights on the start screen, played with the game itself
+- `js/intro.js` – the intro after the role screen: the camera over your new town and four lines
 - `js/noise.js` – how sound travels and who hears it
 - `js/pathfind.js` – how zombies find their way to a sound
 - `js/entities.js` – you and the zombies
@@ -292,7 +317,8 @@ Map data © OpenStreetMap contributors, available under the Open Database Licens
 - `js/touch.js` – phone and tablet controls
 - `js/render.js` – all the drawing (town, streets, roofs, darkness). The town is drawn in
   16 m squares, only where you look
-- `js/ui.js`, `css/style.css` – the on-screen panels and cards
+- `js/ui.js`, `css/style.css` – the on-screen panels and cards: one style (dark, a thin amber edge),
+  text sizes in rem (never under 14 px at the browser's normal size), panels that slide in
 - `js/audio.js` – sounds, made on the fly (no audio files), the zombies' voices too
 - `tools/export-trailer.html` – makes the trailer into an MP4 video (1920×1080, 30 fps, with
   sound): open http://localhost:5173/tools/export-trailer.html in Chrome, Edge or Brave and press

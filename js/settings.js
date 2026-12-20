@@ -12,9 +12,10 @@ const KEY_ACTIONS = [
   ['s', 'Move down'],
   ['d', 'Move right'],
   ['shift', 'Run (loud)'],
-  ['c', 'Sneak on / off (silent)'],
+  ['c', 'Sneak on / off (silent) · knife from behind: a silent kill'],
   ['e', 'Use: open, search, get in or out · hold: board up'],
   [' ', 'Punch, strike or shoot where you face · horn'],
+  ['v', 'Bash: hit with the stock or the pistol, or shove'],
   ['q', 'Throw a bottle or firecracker'],
   ['1', 'Hold your primary weapon'],
   ['2', 'Hold your secondary weapon'],
@@ -35,30 +36,59 @@ const FIXED_KEYS = [
 ];
 const KEY_DEFAULTS = new Set(KEY_ACTIONS.map(a => a[0]));
 // What the touch buttons are called, for the same keys.
-const TOUCH_NAMES = { e: 'USE', ' ': 'ACT', r: 'RELOAD', q: 'THROW', c: 'SNEAK', b: 'LIGHT', g: 'BAG', f: 'MAP', m: 'SOUND' };
+const TOUCH_NAMES = { e: 'USE', ' ': 'ACT', v: 'BASH', r: 'RELOAD', q: 'THROW', c: 'SNEAK', b: 'LIGHT', g: 'BAG', f: 'MAP', m: 'SOUND' };
+
+const TEXT_SIZES = ['normal', 'large'];
+const HUD_MODES = ['full', 'minimal'];
 
 const Settings = {
   volume: 80,      // 0..100
   shake: true,     // the view shakes when a gun goes off or you crash
   keys: {},        // default key -> the key you chose (only the ones you changed)
+  text: 'normal',  // text size: 'normal' (the browser's own) or 'large'
+  hud: 'full',     // 'full', or 'minimal': no guide, no place name, no item line
 
   load() {
     try {
       const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       if (Number.isFinite(s.volume)) this.volume = clamp(Math.round(s.volume), 0, 100);
       if (typeof s.shake === 'boolean') this.shake = s.shake;
+      if (TEXT_SIZES.includes(s.text)) this.text = s.text;
+      if (HUD_MODES.includes(s.hud)) this.hud = s.hud;
       if (s.keys && typeof s.keys === 'object') {
         for (const [def, key] of Object.entries(s.keys)) {
           if (KEY_DEFAULTS.has(def) && typeof key === 'string' && key && key !== def) this.keys[def] = key;
         }
       }
     } catch { /* nothing saved, or private mode */ }
+    this.apply();
   },
 
   save() {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ volume: this.volume, shake: this.shake, keys: this.keys }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ volume: this.volume, shake: this.shake, keys: this.keys, text: this.text, hud: this.hud }));
     } catch { /* private mode */ }
+  },
+
+  setText(v) {
+    if (!TEXT_SIZES.includes(v)) return;
+    this.text = v;
+    this.save();
+    this.apply();
+  },
+
+  setHud(v) {
+    if (!HUD_MODES.includes(v)) return;
+    this.hud = v;
+    this.save();
+    this.apply();
+  },
+
+  // Text size and HUD as classes on the page (the CSS does the rest).
+  apply() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.classList.toggle('text-large', this.text === 'large');
+    document.documentElement.classList.toggle('hud-min', this.hud === 'minimal');
   },
 
   setVolume(v) {

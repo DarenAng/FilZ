@@ -423,7 +423,7 @@ const Evac = {
     p.ammo.rounds = (p.ammo.rounds || 0) + rounds;
     p.ammo.shells = (p.ammo.shells || 0) + shells;
     Sound.play('pickup', 1);
-    this.toast(`From the crate: ${rounds} pistol rounds and ${shells} shotgun shells.`);
+    this.toast(shells ? `From the crate: ${rounds} pistol rounds and ${shells} shotgun shells.` : `From the crate: ${rounds} pistol rounds.`);
   },
 
   // Get in through the fence, then hold the camp until the helicopter.

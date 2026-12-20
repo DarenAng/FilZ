@@ -60,21 +60,40 @@
     }
   }
 
+  // A new game: start screen (your character), role, intro, the town map, then play.
+  function startIntro() {
+    Intro.begin(game);
+    game.state = 'intro';
+  }
+
   const actions = {
-    // Every run starts in a random house somewhere in town (the home picker is not used).
+    // The start screen's Next (and Start new): on to the role screen. Nothing is made yet, so
+    // Back from there keeps a saved run.
     start() {
       if (Account.connecting) return; // which save is yours is not known yet
       UI.newAsk = false;
       UI.startError = '';
+      game.state = 'role';
+    },
+    // The role screen's Next: the run is made here. Every run starts in a random house somewhere
+    // in town (the home picker is not used). Police and military roll the die first.
+    beginRun() {
+      if (game.state !== 'role') return;
       Account.clearRun(); // a new run replaces the saved one
       Autosave.t = 0;
       Sound.init();
+      Trailer.stop(); // before the intro: stopping the trailer frees the camera
       game.newGame(randomHomeIndex(game.map));
       renderer.snapCamera();
       game.mapSeen = false;
-      // First the role (a die roll for police and military), then the town map: where to go.
       game.rollRole(RoleChoice.get());
-      game.state = 'roll';
+      if (game.roleRoll.face > 0) game.state = 'roll';
+      else startIntro();
+    },
+    skipIntro() {
+      if (game.state !== 'intro') return;
+      Intro.stop();
+      game.state = 'map';
     },
     // The start screen's Continue: the saved run, back as it was.
     async continueRun() {
@@ -151,17 +170,11 @@
     newGameAsk() { UI.newAsk = true; shown = null; },
     newGameCancel() { UI.newAsk = false; shown = null; },
     rollDone() {
-      if (game.state === 'roll') game.state = 'map';
+      if (game.state === 'roll') startIntro();
     },
-    // The start screen's role line: Change opens the list, Done folds it again.
-    toggleRoles() {
-      if (game.state !== 'start') return;
-      UI.rolesOpen = !UI.rolesOpen;
-      shown = null;
-    },
-    // The start screen's role buttons.
+    // The role screen's buttons.
     pickRole(id) {
-      if (game.state !== 'start') return;
+      if (game.state !== 'role') return;
       RoleChoice.set(id);
       shown = null;
     },
@@ -214,6 +227,14 @@
       Sound.setMuted(!Sound.muted);
       shown = null;
     },
+    setText(v) {
+      Settings.setText(v);
+      shown = null;
+    },
+    setHud(v) {
+      Settings.setHud(v);
+      shown = null;
+    },
     toggleShake() {
       Settings.shake = !Settings.shake;
       Settings.save();
@@ -247,7 +268,11 @@
       game.invOpen = false;
       game.state = 'start';
     },
-    restart() { actions.start(); }, // a new random house
+    // Try again / Play again: the role screen, as you are (a new random house comes with Next).
+    restart() {
+      UI.newAsk = false;
+      game.state = 'role';
+    },
     // "Change username" on the start screen: ask again, with the name you have now filled in.
     renameStart() {
       UI.renaming = true;
@@ -261,11 +286,13 @@
         if (input) input.focus();
         return;
       }
+      const first = !PlayerLook.look.name && !UI.renaming; // your very first name: make your character next
       PlayerLook.beginEdit();
       PlayerLook.set('name', name);
       PlayerLook.commit();
       UI.renaming = false;
       shown = null; // show the start card again, now with your name
+      if (first) actions.editLook();
     },
     // The character editor, from the start screen only: once you are playing, you stay as you are.
     editLook() {
@@ -336,8 +363,17 @@
   }
 
   function globalKeys() {
+    if (game.state === 'role') {
+      if (Input.hit('enter')) actions.beginRun();
+      else if (Input.hit('escape')) actions.back();
+      return;
+    }
     if (game.state === 'roll') {
       if (Input.hit('enter')) actions.rollDone();
+      return;
+    }
+    if (game.state === 'intro') {
+      if (Input.hit('enter') || Input.hit('escape') || Input.hit(' ')) actions.skipIntro();
       return;
     }
     if (game.state === 'map') {
@@ -418,13 +454,16 @@
     // While you play, the keys you chose stand for the default ones (menus keep the plain keys).
     Input.remap = game.state === 'play' || game.state === 'map' || game.state === 'paused';
     globalKeys();
-    // The start screen plays the trailer beside the panel (and keeps it while you edit your character).
+    // The start screen plays the trailer beside the panel (and keeps it while you edit your
+    // character or pick your role).
     if (game.state === 'start') {
       Trailer.begin(game);
       Trailer.tick(dt);
-    } else if (game.state !== 'look') Trailer.stop();
+    } else if (game.state !== 'look' && game.state !== 'role') Trailer.stop();
     if (Trailer.el) Trailer.el.classList.toggle('hidden', game.state !== 'start');
-    Sound.quiet = game.state === 'start' || game.state === 'look';
+    // The intro moves the camera itself, then hands you the map.
+    if (game.state === 'intro' && Intro.tick(dt)) actions.skipIntro();
+    Sound.quiet = game.state === 'start' || game.state === 'look' || game.state === 'role';
     game.update(dt);
     Autosave.tick(game, dt);
     Account.tick(dt);

@@ -18,34 +18,40 @@
   <canvas id="game"></canvas>
 
   <div id="hud" class="hidden">
-    <section id="clock" class="panel">
-      <div class="clock-row">
-        <span id="clock-day">DAY 1</span>
-        <span id="clock-time">06:30</span>
-        <span id="clock-phase">Morning</span>
-      </div>
-      <div class="timebar"><i id="timebar-marker"></i></div>
-      <div id="clock-place"></div>
-    </section>
+    <div id="hud-left">
+      <section id="clock" class="panel">
+        <div class="clock-row">
+          <span id="clock-day">DAY 1</span>
+          <span id="clock-time">06:30</span>
+          <span id="clock-phase">Morning</span>
+        </div>
+        <div class="timebar"><i id="timebar-marker"></i></div>
+        <div id="clock-place"></div>
+      </section>
 
-    <section id="goal" class="panel">
-      <i id="goal-arrow" class="hidden"></i>
-      <div id="goal-body"></div>
-    </section>
+      <section id="goal" class="panel">
+        <i id="goal-arrow" class="hidden"></i>
+        <div id="goal-body"></div>
+      </section>
+    </div>
 
     <section id="needs" class="panel">
       <div class="panel-title">
         <span>NEEDS</span>
-        <span id="needs-status"></span>
+        <span id="needs-status" class="state" data-level="ok"></span>
       </div>
       <div class="stat"><span class="label">Hunger</span><div class="bar"><i id="bar-hunger" class="hunger"></i></div></div>
       <div class="stat"><span class="label">Thirst</span><div class="bar"><i id="bar-thirst" class="thirst"></i></div></div>
     </section>
 
-    <section id="vitals" class="panel">
-      <div class="stat"><span class="label" id="you-name">You</span><div class="bar"><i id="bar-hp" class="hp"></i></div></div>
-      <div id="mode" data-mode="walk">WALK</div>
-      <div id="light" class="hidden">FLASHLIGHT</div>
+    <section id="vitals" class="panel" data-level="ok">
+      <div class="vital-head"><span id="you-name">You</span><span id="hp-state" class="state" data-level="ok"></span></div>
+      <div class="hp-row">
+        <svg class="heart" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.2S1.8 10.4 1.8 6a3.2 3.2 0 0 1 6.2-1.2A3.2 3.2 0 0 1 14.2 6C14.2 10.4 8 14.2 8 14.2z"/></svg>
+        <div class="bar" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i id="bar-hp" class="hp"></i></div>
+        <b id="hp-num">100</b>
+      </div>
+      <div class="vital-modes"><span id="mode" data-mode="walk">WALK</span><span id="light" class="hidden">FLASHLIGHT</span></div>
     </section>
 
     <div id="toasts"></div>
@@ -88,9 +94,11 @@
   <script src="js/render.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/picker.js"></script>
+  <script src="js/status.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/touch.js"></script>
   <script src="js/trailer.js"></script>
+  <script src="js/intro.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

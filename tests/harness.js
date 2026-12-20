@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const GAME_FILES = [
   'data/nasugbu.js', 'js/config.js', 'js/look.js', 'js/map.js', 'js/rooms.js', 'js/noise.js',
   'js/pathfind.js', 'js/entities.js', 'js/settings.js', 'js/game.js', 'js/driving.js',
-  'js/evac.js', 'js/soldiers.js', 'js/save.js',
+  'js/evac.js', 'js/soldiers.js', 'js/save.js', 'js/intro.js', 'js/status.js',
 ];
 
 // A localStorage that keeps its values in a Map (and can be looked at by the test).
