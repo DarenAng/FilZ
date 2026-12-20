@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// FilZ database rules (project filz-c10f6). Pasted into Firebase console > Firestore > Rules.
+// players/{uid}            a player's profile: username, look, role, settings, best day
+// players/{uid}/saves/{id} that player's unfinished run (Continue)
+// Only the signed-in owner can read or change their own documents. Everything else is locked.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /saves/{saveId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}

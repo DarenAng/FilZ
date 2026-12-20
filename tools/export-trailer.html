@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FilZ · Save the trailer as a video</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0b0d0f;
+      color: #ece6d8;
+      font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    main { width: min(880px, 92vw); padding: 32px 0; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    p { margin: 0 0 14px; color: #c9c3b6; }
+    #peek { display: block; width: 100%; aspect-ratio: 16 / 9; background: #050607; border-radius: 8px; }
+    .bar { height: 4px; margin: 14px 0 10px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; width: 0; height: 100%; background: #f0c46a; }
+    #status { min-height: 1.5em; color: #ece6d8; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    button, a.btn {
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #f0c46a;
+      color: #15130f;
+      font: 600 15px "Segoe UI", system-ui, sans-serif;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+    a.btn { background: #2b3238; color: #ece6d8; }
+    .credit { margin-top: 18px; font-size: 12px; color: rgba(236, 230, 216, 0.55); }
+    #trailer { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Save the trailer as a video</h1>
+    <p>Plays the start-screen trailer frame by frame and saves it as <b>filz-trailer.mp4</b>
+      (1920 × 1080, 30 frames a second, with sound). It takes a minute or two: keep this tab in front until it is done.
+      Works in Chrome, Edge or Brave.</p>
+    <canvas id="peek" width="960" height="540"></canvas>
+    <div class="bar"><i id="fill"></i></div>
+    <p id="status">Ready.</p>
+    <div class="row">
+      <button id="go" type="button">Make the MP4</button>
+      <a id="save" class="btn" hidden download="filz-trailer.mp4">Download filz-trailer.mp4</a>
+    </div>
+    <p class="credit">Map data © OpenStreetMap contributors</p>
+  </main>
+  <script src="../data/nasugbu.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/look.js"></script>
+  <script src="../js/map.js"></script>
+  <script src="../js/rooms.js"></script>
+  <script src="../js/noise.js"></script>
+  <script src="../js/pathfind.js"></script>
+  <script src="../js/entities.js"></script>
+  <script src="../js/audio.js"></script>
+  <script src="../js/input.js"></script>
+  <script src="../js/settings.js"></script>
+  <script src="../js/game.js"></script>
+  <script src="../js/driving.js"></script>
+  <script src="../js/evac.js"></script>
+  <script src="../js/soldiers.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/trailer.js"></script>
+  <script src="export-trailer.js"></script>
+</body>
+</html>

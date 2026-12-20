@@ -1,0 +1,8 @@
+# The trailer video is too big for GitHub (79 MB). Share it on YouTube or as a release download.
+Trailer/
+
+# Raw OpenStreetMap download; tools/build-town.js fetches it again when needed.
+tools/cache/
+
+# Local preview settings for this computer.
+.claude/

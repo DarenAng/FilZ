@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b0f12">
+  <title>FilZ</title>
+  <!-- The game's short description: shown by search results and when the link is shared. -->
+  <meta name="description" content="Top-down zombie survival on the real streets of Nasugbu, Batangas. Scavenge, stay quiet, and hold the evacuation camp until the helicopter lands.">
+  <meta property="og:title" content="FilZ: They see you. They hear you.">
+  <meta property="og:description" content="Top-down zombie survival on the real streets of Nasugbu, Batangas. Scavenge, stay quiet, and hold the evacuation camp until the helicopter lands.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <section id="clock" class="panel">
+      <div class="clock-row">
+        <span id="clock-day">DAY 1</span>
+        <span id="clock-time">06:30</span>
+        <span id="clock-phase">Morning</span>
+      </div>
+      <div class="timebar"><i id="timebar-marker"></i></div>
+      <div id="clock-place"></div>
+    </section>
+
+    <section id="goal" class="panel">
+      <i id="goal-arrow" class="hidden"></i>
+      <div id="goal-body"></div>
+    </section>
+
+    <section id="needs" class="panel">
+      <div class="panel-title">
+        <span>NEEDS</span>
+        <span id="needs-status"></span>
+      </div>
+      <div class="stat"><span class="label">Hunger</span><div class="bar"><i id="bar-hunger" class="hunger"></i></div></div>
+      <div class="stat"><span class="label">Thirst</span><div class="bar"><i id="bar-thirst" class="thirst"></i></div></div>
+    </section>
+
+    <section id="vitals" class="panel">
+      <div class="stat"><span class="label" id="you-name">You</span><div class="bar"><i id="bar-hp" class="hp"></i></div></div>
+      <div id="mode" data-mode="walk">WALK</div>
+      <div id="light" class="hidden">FLASHLIGHT</div>
+    </section>
+
+    <div id="toasts"></div>
+    <div id="progress" class="hidden"><span id="progress-label"></span><div class="bar"><i id="progress-fill"></i></div></div>
+    <div id="prompt"></div>
+    <div id="item-info"></div>
+    <div id="dash" class="hidden">
+      <span id="dash-name"></span>
+      <span class="speed"><b id="dash-speed">0</b> km/h</span>
+      <span class="gauge"><span class="label">FUEL</span><span class="bar"><i id="dash-fuel"></i></span></span>
+      <span class="gauge"><span class="label">BODY</span><span class="bar"><i id="dash-body"></i></span></span>
+    </div>
+    <div id="inventory"></div>
+    <div id="invpanel" class="panel hidden"></div>
+    <div id="touch"></div>
+    <div class="attribution">Map data &copy; OpenStreetMap contributors</div>
+  </div>
+
+  <div id="overlay" class="overlay"></div>
+
+  <script src="data/nasugbu.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/look.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/rooms.js"></script>
+  <script src="js/noise.js"></script>
+  <script src="js/pathfind.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/driving.js"></script>
+  <script src="js/evac.js"></script>
+  <script src="js/soldiers.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/picker.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/touch.js"></script>
+  <script src="js/trailer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
